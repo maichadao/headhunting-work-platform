@@ -188,3 +188,18 @@ describe('rankCandidates', () => {
     expect(rankCandidates([], job([]))).toEqual([])
   })
 })
+
+describe('rankCandidates with nothing to compare', () => {
+  test('no dimension enabled: nobody gets a rank (the page says the total cannot be computed)', () => {
+    const none: DimensionSetting[] = [{ key: 'education', enabled: false, level: 3 }]
+    const ranked = rankCandidates([cand({ education: 9 }, { id: 'a' }), cand({ education: 2 }, { id: 'b' })], job(none))
+    expect(ranked.map((r) => r.rank)).toEqual([null, null])
+  })
+
+  test('a stored level of 0 (not reachable from the page, but the database accepts it) gives no NaN and no rank', () => {
+    const zero = [{ key: 'education', enabled: true, level: 0 as unknown as Level }] as DimensionSetting[]
+    const [r] = rankCandidates([cand({ education: 9 })], job(zero))
+    expect(Number.isNaN(r.total)).toBe(false)
+    expect(r.rank).toBeNull()
+  })
+})

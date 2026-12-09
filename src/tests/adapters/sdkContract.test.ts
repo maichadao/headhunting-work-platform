@@ -51,6 +51,28 @@ describe('the database module', () => {
     expect(JSON.parse(req.body!)).toEqual({ scoring_by: 'alice', scoring_started_at: 1000 })
   })
 
+  test('saveIfLeased sends one PATCH filtered on id, lease holder and lease time, without the id in the body', async () => {
+    const { cloud, requests } = network(() => json([{ id: 'c1' }]))
+    const saved = await createWorkBuddyStorage(cloud).saveIfLeased(
+      { id: 'c1', jobId: 'j', name: 'n', fileName: 'f.pdf', resumePath: 'p', resumeText: 't', status: 'done', scoredJdVersion: 1, scores: {}, summary: 's', createdAt: 5 },
+      'alice',
+      1000,
+    )
+    expect(saved).toBe(true)
+    expect(requests).toHaveLength(1)
+    const [req] = requests
+    expect(req.method).toBe('PATCH')
+    expect(req.url.pathname).toBe('/.cloud/database/rest/candidates')
+    expect(req.url.searchParams.get('id')).toBe('eq.c1')
+    expect(req.url.searchParams.get('scoring_by')).toBe('eq.alice')
+    expect(req.url.searchParams.get('scoring_started_at')).toBe('eq.1000')
+    expect(req.url.searchParams.get('select')).toBe('id')
+    expect(req.headers.get('prefer')).toContain('return=representation')
+    const body = JSON.parse(req.body!)
+    expect(body).not.toHaveProperty('id')
+    expect(body).toMatchObject({ status: 'done', summary: 's', scoring_by: null, scoring_started_at: null })
+  })
+
   test('an update that matched nothing returns an empty list, which means the lease was not won', async () => {
     const { cloud } = network(() => json([]))
     expect(await createWorkBuddyStorage(cloud).claimCandidate('c1', 'alice', 1000, 700)).toBe(false)

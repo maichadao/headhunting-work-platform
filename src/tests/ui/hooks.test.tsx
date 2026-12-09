@@ -217,6 +217,27 @@ describe('useCandidates: scoring and ranking', () => {
     await waitFor(() => expect(h.result.current.cands.progress).toEqual({ done: 0, total: 0 }), WAIT)
   })
 
+  test('when saving the second file of an upload fails, the first one is shown and scored, and the error names what is left', async () => {
+    const backend = makeBackend()
+    const real = backend.storage.saveCandidate.bind(backend.storage)
+    let uploadSaves = 0
+    const h = setup(backend)
+    await openNewJob(h)
+    backend.storage.saveCandidate = async (c) => {
+      if (c.status === 'scoring' && c.scoringBy === undefined && ++uploadSaves === 2) throw new Error('db down')
+      return real(c)
+    }
+    let message = ''
+    await act(async () => {
+      await h.result.current.cands.upload([fixtureFile('sample.pdf', 'a.pdf'), fixtureFile('sample.docx', 'b.docx')]).catch((e: Error) => (message = e.message))
+    })
+    expect(message).toContain('db down')
+    expect(message).toContain('未处理 1 份')
+    expect(message).toContain('b.docx')
+    await waitFor(allIn(h, 'done', 1), WAIT) // a.pdf is listed and gets scored
+    expect(h.result.current.cands.ranked[0].candidate.fileName).toBe('a.pdf')
+  })
+
   test('changing weights re-ranks without a single new model call', async () => {
     const { llm, calls } = recordingLlm()
     const h = setup(makeBackend(llm))

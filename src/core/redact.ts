@@ -38,6 +38,16 @@ const PROTECTED_FIELD = new RegExp(
   'g',
 )
 
+// PDF extraction also puts a value on the line after its label ("政治面貌：\n中共党员"). When a
+// label has nothing after the colon, the next line is its value if it is short (16 characters at
+// most), has no colon of its own (so "性别：\n电话：131" does not swallow the phone line) and ends
+// where the next "label：" on that line starts. The cost of a wrong guess is one short line
+// removed, which is the safe direction; a long line (a school, a company) is never taken.
+const NEXT_LINE_VALUE = new RegExp(
+  `(?:${LABEL})\\s*[：:][ \\t\\u3000]*\\n[ \\t\\u3000]*[^\\s：:][^\\n：:]{0,15}?(?=[ \\t\\u3000]+[^\\s：:]{1,8}[ \\t]*[：:]|[ \\t\\u3000]*(?:\\n|$))`,
+  'g',
+)
+
 export function redactProtected(text: string): string {
-  return text.replace(PROTECTED_FIELD, '')
+  return text.replace(NEXT_LINE_VALUE, '').replace(PROTECTED_FIELD, '')
 }

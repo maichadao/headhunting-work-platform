@@ -184,4 +184,9 @@ describe('createWorkBuddyLlm', () => {
     const { cloud } = fakeCloud({ failWith: abortError() })
     await expect(createWorkBuddyLlm(cloud).complete('s', 'u')).rejects.toMatchObject({ name: 'AbortError' })
   })
+
+  test('a 429 while looking up the model list becomes a RateLimitError carrying the wait time', async () => {
+    const { cloud } = fakeCloud({ listError: new CloudOpenAIError('slow down', 429, 1500) })
+    await expect(createWorkBuddyLlm(cloud).complete('s', 'u')).rejects.toEqual(new RateLimitError(1500))
+  })
 })

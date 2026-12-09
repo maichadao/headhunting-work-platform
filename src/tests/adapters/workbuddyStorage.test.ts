@@ -256,3 +256,31 @@ describe('files', () => {
     await expect(createWorkBuddyStorage(cloud).resumeUrl('p')).rejects.toThrow('no such object')
   })
 })
+
+describe('saveIfLeased', () => {
+  test('updates only the row of this candidate that still carries my lease, and asks for the row back', async () => {
+    const { cloud, calls } = fakeCloud([ok([{ id: 'c1' }])])
+    const c = makeCandidate({ id: 'c1', summary: '结果' })
+    expect(await createWorkBuddyStorage(cloud).saveIfLeased(c, 'alice', 1000)).toBe(true)
+    expect(calls).toHaveLength(1)
+    expect(calls[0]).toMatchObject({ table: 'candidates', op: 'update' })
+    expect(calls[0].arg).toMatchObject({ summary: '结果', scoring_by: null, scoring_started_at: null })
+    expect(calls[0].arg).not.toHaveProperty('id')
+    expect(calls[0].chain).toEqual([
+      ['eq', 'id', 'c1'],
+      ['eq', 'scoring_by', 'alice'],
+      ['eq', 'scoring_started_at', 1000],
+      ['select', 'id'],
+    ])
+  })
+
+  test('no row matched (taken over or deleted) → false', async () => {
+    const { cloud } = fakeCloud([ok([])])
+    expect(await createWorkBuddyStorage(cloud).saveIfLeased(makeCandidate(), 'alice', 1000)).toBe(false)
+  })
+
+  test('a database error is thrown, not read as "the lease was lost"', async () => {
+    const { cloud } = fakeCloud([fail('permission denied')])
+    await expect(createWorkBuddyStorage(cloud).saveIfLeased(makeCandidate(), 'alice', 1000)).rejects.toThrow('permission denied')
+  })
+})

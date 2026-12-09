@@ -484,3 +484,127 @@ describe('cancel()', () => {
     expect(gate.total).toBe(1)
   })
 })
+
+describe('a lease that is no longer mine', () => {
+  const later = NOW + LEASE + 60_000
+
+  /** An LLM that answers after `release()`, and says how many calls it has received. */
+  function heldLlm(score: number) {
+    let release!: () => void
+    const held = new Promise<void>((resolve) => (release = resolve))
+    const state = { calls: 0 }
+    const llm: LLMClient = {
+      complete: async (_s, user) => {
+        state.calls++
+        await held
+        return validReply(requestedDimensions(user), { score })
+      },
+    }
+    return { llm, state, release: () => release() }
+  }
+
+  test('a slow scorer whose lease was taken over cannot overwrite the new owner\'s result', async () => {
+    const slow = heldLlm(3)
+    const backend = makeBackend(slow.llm)
+    const [c] = await seed(backend, 1)
+    const aliceErrors: unknown[] = []
+    const alice = createScoringQueue(backend, { userId: 'alice', leaseMs: LEASE, now: () => NOW, onUpdate: () => {}, onError: (e) => aliceErrors.push(e) })
+    alice.enqueue([c.id], job)
+    await until(() => slow.state.calls === 1)
+
+    const bobBackend: Backend = { ...backend, llm: { complete: async (_s, user) => validReply(requestedDimensions(user), { score: 9 }) } }
+    const bob = createScoringQueue(bobBackend, { userId: 'bob', leaseMs: LEASE, now: () => later, onUpdate: () => {} })
+    bob.enqueue([c.id], job)
+    await bob.idle()
+    expect((await backend.storage.getCandidate(c.id))?.scores.education?.score).toBe(9)
+
+    slow.release()
+    await alice.idle()
+    const saved = await backend.storage.getCandidate(c.id)
+    expect(saved?.scores.education?.score).toBe(9)
+    expect(saved?.status).toBe('done')
+    expect(aliceErrors).toEqual([]) // losing the lease is not something to show the user
+  })
+
+  test('a candidate deleted from another window while being scored is not written back', async () => {
+    const slow = heldLlm(5)
+    const backend = makeBackend(slow.llm)
+    const [c] = await seed(backend, 1, { resumeText: '含手机号 13800000000 的简历正文' })
+    const alice = createScoringQueue(backend, { userId: 'alice', now: () => NOW, onUpdate: () => {} })
+    alice.enqueue([c.id], job)
+    await until(() => slow.state.calls === 1)
+    await backend.storage.deleteCandidate(c.id) // the colleague's window, which this queue knows nothing about
+    slow.release()
+    await alice.idle()
+    expect(await backend.storage.getCandidate(c.id)).toBeNull()
+  })
+
+  test('a candidate deleted between the claim and the first write is not brought back, and no model call is made', async () => {
+    const gate = gatedLlm()
+    const backend = makeBackend(gate.llm)
+    const [c] = await seed(backend, 1, { resumeText: '含手机号 13800000000 的简历正文' })
+    // The colleague's delete lands right after my claim, while I re-read the candidate.
+    const realGet = backend.storage.getCandidate.bind(backend.storage)
+    let reads = 0
+    backend.storage.getCandidate = async (id) => {
+      const found = await realGet(id)
+      if (++reads === 2) await backend.storage.deleteCandidate(id) // the re-read after the claim
+      return found
+    }
+    const alice = createScoringQueue(backend, { userId: 'alice', now: () => NOW, onUpdate: () => {} })
+    alice.enqueue([c.id], job)
+    await alice.idle()
+    expect(gate.total).toBe(0)
+    expect(await realGet(c.id)).toBeNull()
+  })
+
+  test('a lease taken over between the claim and the first write leaves the new owner\'s record alone', async () => {
+    const gate = gatedLlm()
+    const backend = makeBackend(gate.llm)
+    const [c] = await seed(backend, 1)
+    const realGet = backend.storage.getCandidate.bind(backend.storage)
+    let reads = 0
+    backend.storage.getCandidate = async (id) => {
+      const found = await realGet(id)
+      if (++reads === 2) await backend.storage.saveCandidate({ ...found!, scoringBy: 'bob', scoringStartedAt: NOW + 1, summary: 'bob 在写' })
+      return found
+    }
+    const alice = createScoringQueue(backend, { userId: 'alice', now: () => NOW, onUpdate: () => {} })
+    alice.enqueue([c.id], job)
+    await alice.idle()
+    expect(gate.total).toBe(0)
+    expect(await realGet(c.id)).toMatchObject({ scoringBy: 'bob', summary: 'bob 在写' })
+  })
+
+  test('stopping after the lease was taken over does not put the old state back', async () => {
+    const slow = heldLlm(5)
+    const backend = makeBackend(slow.llm)
+    const [c] = await seed(backend, 1)
+    const alice = createScoringQueue(backend, { userId: 'alice', leaseMs: LEASE, now: () => NOW, onUpdate: () => {} })
+    alice.enqueue([c.id], job)
+    await until(() => slow.state.calls === 1)
+    await backend.storage.claimCandidate(c.id, 'bob', later, later - LEASE) // bob takes it over
+    alice.stop()
+    slow.release() // the model call ends; the stopped queue must not write anything for it
+    await new Promise((r) => setTimeout(r, 30))
+    expect(await backend.storage.getCandidate(c.id)).toMatchObject({ scoringBy: 'bob', scoringStartedAt: later, status: 'scoring' })
+  })
+
+  test('when saving the new scores fails the candidate is put back as it was and the error is reported, not marked failed', async () => {
+    const backend = makeBackend()
+    const [c] = await seed(backend, 1)
+    const realSave = backend.storage.saveIfLeased.bind(backend.storage)
+    backend.storage.saveIfLeased = async (next, by, at) => {
+      if (next.status === 'done') throw new Error('disk full')
+      return realSave(next, by, at)
+    }
+    const errors: string[] = []
+    const alice = createScoringQueue(backend, { userId: 'alice', now: () => NOW, onUpdate: () => {}, onError: (e) => errors.push((e as Error).message) })
+    alice.enqueue([c.id], job)
+    await alice.idle()
+    expect(errors).toEqual(['disk full'])
+    const saved = await backend.storage.getCandidate(c.id)
+    expect(saved?.status).toBe('scoring')
+    expect(saved?.scoringBy).toBeUndefined()
+  })
+})

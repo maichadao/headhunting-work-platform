@@ -16,6 +16,11 @@ function isCloudOpenAIError(error: unknown): error is Error & { status?: number;
   return error instanceof Error && error.name === 'CloudOpenAIError'
 }
 
+/** A 429 from the platform becomes a RateLimitError so the caller waits; anything else is returned as it is. */
+function asRateLimit(error: unknown): unknown {
+  return isCloudOpenAIError(error) && error.status === 429 ? new RateLimitError(error.retryAfterMs) : error
+}
+
 /**
  * LLMClient on the WorkBuddy platform model. The platform only streams, so the reply is the
  * concatenation of the streamed text. A 429 becomes a RateLimitError so the caller can wait.
@@ -23,7 +28,8 @@ function isCloudOpenAIError(error: unknown): error is Error & { status?: number;
 export function createWorkBuddyLlm(cloud: LlmCloud, opts: WorkBuddyLlmOptions = {}): LLMClient {
   let modelId: Promise<string> | undefined
 
-  // Looked up once and shared by calls that overlap; a failed lookup is not cached.
+  // Looked up once and shared by calls that overlap; a failed lookup is not cached. The lookup
+  // belongs to whoever started it, so it is not cancelled by a later caller's signal.
   function model(): Promise<string> {
     modelId ??= (async () => {
       const wanted = opts.model?.trim()
@@ -43,7 +49,12 @@ export function createWorkBuddyLlm(cloud: LlmCloud, opts: WorkBuddyLlmOptions = 
     async complete(system, user, options) {
       const signal = options?.signal
       if (signal?.aborted) throw abortError()
-      const id = await model()
+      let id: string
+      try {
+        id = await model()
+      } catch (error) {
+        throw asRateLimit(error)
+      }
       if (signal?.aborted) throw abortError()
       let text = ''
       try {
@@ -61,8 +72,7 @@ export function createWorkBuddyLlm(cloud: LlmCloud, opts: WorkBuddyLlmOptions = 
         })
         for await (const chunk of stream) text += chunk.choices[0]?.delta?.content ?? ''
       } catch (error) {
-        if (isCloudOpenAIError(error) && error.status === 429) throw new RateLimitError(error.retryAfterMs)
-        throw error
+        throw asRateLimit(error)
       }
       // On abort the SDK ends the stream quietly instead of throwing. What we hold is then a
       // cut-off reply, and it must not be mistaken for a finished one.

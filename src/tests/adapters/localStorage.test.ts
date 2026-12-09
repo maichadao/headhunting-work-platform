@@ -190,3 +190,40 @@ describe('resume files', () => {
     expect(path.slice('u1/resumes/j1/'.length)).not.toContain('/')
   })
 })
+
+describe('saveIfLeased', () => {
+  const NOW = 1_000_000
+
+  test('writes the candidate while the stored lease is still the caller\'s, and returns true', async () => {
+    const storage = fresh()
+    const c = makeCandidate({ scoringBy: 'alice', scoringStartedAt: NOW })
+    await storage.saveCandidate(c)
+    const done = { ...c, status: 'done' as const, scoringBy: undefined, scoringStartedAt: undefined, summary: '新结果' }
+    expect(await storage.saveIfLeased(done, 'alice', NOW)).toBe(true)
+    expect(await storage.getCandidate(c.id)).toMatchObject({ status: 'done', summary: '新结果' })
+  })
+
+  test('refuses when another member took the lease over, and leaves the stored candidate as it is', async () => {
+    const storage = fresh()
+    const c = makeCandidate({ scoringBy: 'bob', scoringStartedAt: NOW + 400_000, summary: 'bob 的结果' })
+    await storage.saveCandidate(c)
+    expect(await storage.saveIfLeased({ ...c, summary: 'alice 迟到的结果' }, 'alice', NOW)).toBe(false)
+    expect((await storage.getCandidate(c.id))?.summary).toBe('bob 的结果')
+  })
+
+  test('refuses when the lease time differs, even for the same member', async () => {
+    const storage = fresh()
+    const c = makeCandidate({ scoringBy: 'alice', scoringStartedAt: NOW + 1 })
+    await storage.saveCandidate(c)
+    expect(await storage.saveIfLeased({ ...c, summary: 'x' }, 'alice', NOW)).toBe(false)
+  })
+
+  test('never re-creates a candidate that was deleted meanwhile', async () => {
+    const storage = fresh()
+    const c = makeCandidate({ scoringBy: 'alice', scoringStartedAt: NOW })
+    await storage.saveCandidate(c)
+    await storage.deleteCandidate(c.id)
+    expect(await storage.saveIfLeased(c, 'alice', NOW)).toBe(false)
+    expect(await storage.getCandidate(c.id)).toBeNull()
+  })
+})

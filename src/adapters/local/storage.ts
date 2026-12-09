@@ -69,6 +69,18 @@ export function createLocalStorage(dbName: string): Storage {
       return true
     },
 
+    async saveIfLeased(c, by, at) {
+      const tx = (await db()).transaction('candidates', 'readwrite')
+      const stored = await tx.store.get(c.id)
+      if (stored === undefined || stored.scoringBy !== by || stored.scoringStartedAt !== at) {
+        await tx.done
+        return false
+      }
+      await tx.store.put(c)
+      await tx.done
+      return true
+    },
+
     async uploadResume(path, file) {
       await (await db()).put('files', file, path)
     },

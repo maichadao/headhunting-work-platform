@@ -31,6 +31,14 @@ export interface Storage {
    * Must be atomic so two members never both win.
    */
   claimCandidate(id: string, by: string, at: number, staleBefore: number): Promise<boolean>
+  /**
+   * Save `c` only while the stored candidate still carries the lease (by, at) taken with
+   * claimCandidate. Returns false, and writes nothing, when the lease was taken over or the
+   * candidate no longer exists. Atomic like claimCandidate. Every write made while holding a
+   * lease goes through here, so a slow scorer can neither overwrite a colleague's newer result
+   * nor bring back a candidate that was deleted in the meantime.
+   */
+  saveIfLeased(c: Candidate, by: string, at: number): Promise<boolean>
 
   uploadResume(path: string, file: Blob): Promise<void>
   resumeUrl(path: string): Promise<string>

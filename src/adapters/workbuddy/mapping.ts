@@ -54,6 +54,18 @@ export function rowToJob(row: JobRow): Job {
   }
 }
 
+/** The lease columns. Names and filter syntax for them are built here and nowhere else. */
+export const LEASE_COLUMNS = { by: 'scoring_by', at: 'scoring_started_at' } as const
+
+export function leaseToRow(by: string, at: number): { scoring_by: string; scoring_started_at: number } {
+  return { scoring_by: by, scoring_started_at: at }
+}
+
+/** PostgREST `or` filter that matches a candidate with no lease, or one that started before `staleBefore`. */
+export function leaseFreeFilter(staleBefore: number): string {
+  return `${LEASE_COLUMNS.at}.is.null,${LEASE_COLUMNS.at}.lt.${staleBefore}`
+}
+
 /** A missing lease or error is written as null, so saving a candidate also clears them in the row. */
 export function candidateToRow(c: Candidate): CandidateRow {
   return {

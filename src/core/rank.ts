@@ -22,6 +22,8 @@ export function normalizeWeights(settings: DimensionSetting[]): Weights {
   const on = enabledSettings(settings)
   const sum = on.reduce((acc, s) => acc + s.level, 0)
   const weights: Weights = {}
+  // A total level of 0 (the page offers 1-5, but a stored row can say 0) would divide by zero.
+  if (sum <= 0) return weights
   for (const s of on) weights[s.key] = s.level / sum
   return weights
 }
@@ -75,6 +77,9 @@ function groupOf(r: RankedCandidate): number {
 }
 
 export function rankCandidates(candidates: Candidate[], job: Job): RankedCandidate[] {
+  // With no weighted dimension there is nothing to compare: the page says the total cannot be
+  // computed, so nobody may be handed a rank either.
+  const comparable = Object.keys(normalizeWeights(job.dimensions)).length > 0
   const rows: RankedCandidate[] = candidates.map((candidate) => ({
     candidate,
     ...computeTotal(candidate, job.dimensions),
@@ -89,6 +94,6 @@ export function rankCandidates(candidates: Candidate[], job: Job): RankedCandida
     return a.candidate.createdAt - b.candidate.createdAt
   })
   let next = 1
-  for (const row of rows) if (groupOf(row) === 0) row.rank = next++
+  if (comparable) for (const row of rows) if (groupOf(row) === 0) row.rank = next++
   return rows
 }

@@ -36,7 +36,7 @@ export function validReply(dims: DimensionKey[], over: { name?: string; summary?
   return JSON.stringify({
     name: over.name ?? '',
     summary: over.summary ?? '总体评价',
-    scores: Object.fromEntries(dims.map((k) => [k, { score: over.score ?? 7, status: 'ok', reason: '理由', evidence: [] }])),
+    scores: Object.fromEntries(dims.map((k) => [k, { score: over.score ?? 7, status: 'ok', reason: '理由', evidence: ['使用 Excel 做财务分析'] }])),
   })
 }
 

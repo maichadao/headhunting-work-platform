@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto'
 import { PARSE_ERROR_TEXT, MAX_FILE_BYTES } from '../../core/parse'
-import { ingestFiles } from '../../core/ingest'
+import { IngestError, ingestFiles } from '../../core/ingest'
 import { makeJob } from '../helpers/factories'
 import { fixtureFile, makeBackend } from '../helpers/backend'
 
@@ -159,5 +159,44 @@ describe('ingestFiles', () => {
     const { created } = await ingestFiles([junk], makeJob(), backend, 'alice')
     expect(created[0]).toMatchObject({ status: 'failed', error: PARSE_ERROR_TEXT.corrupt })
     expect(await backend.storage.resumeUrl(created[0].resumePath)).toMatch(/^blob:/)
+  })
+})
+
+describe('ingestFiles when saving a candidate fails part way', () => {
+  test('the candidates already saved are handed back with the error, and the files after it are not processed', async () => {
+    const backend = makeBackend()
+    const real = backend.storage.saveCandidate.bind(backend.storage)
+    let saves = 0
+    backend.storage.saveCandidate = async (c) => {
+      if (++saves === 2) throw new Error('db down')
+      return real(c)
+    }
+    const files = [fixtureFile('sample.pdf', 'a.pdf'), fixtureFile('sample.docx', 'b.docx'), fixtureFile('sample.pdf', 'c.pdf')]
+    const error = await ingestFiles(files, makeJob(), backend, 'alice', () => NOW).then(
+      () => null,
+      (e: unknown) => e,
+    )
+    expect(error).toBeInstanceOf(IngestError)
+    const failure = error as IngestError
+    expect(failure.message).toContain('db down')
+    expect(failure.created.map((c) => c.fileName)).toEqual(['a.pdf'])
+    expect(failure.created[0]).toMatchObject({ status: 'scoring' })
+    expect(await backend.storage.listCandidates(failure.created[0].jobId)).toHaveLength(1)
+    expect(failure.notProcessed).toEqual(['b.docx', 'c.pdf'])
+  })
+
+  test('the duplicates found before the failure are still reported', async () => {
+    const backend = makeBackend()
+    const job = makeJob()
+    await ingestFiles([fixtureFile('sample.pdf', 'same.pdf')], job, backend, 'alice', () => NOW)
+    const real = backend.storage.saveCandidate.bind(backend.storage)
+    backend.storage.saveCandidate = async () => {
+      throw new Error('db down')
+    }
+    const error = (await ingestFiles([fixtureFile('sample.pdf', 'same.pdf'), fixtureFile('sample.docx', 'new.docx')], job, backend, 'alice').catch((e: unknown) => e)) as IngestError
+    expect(error).toBeInstanceOf(IngestError)
+    expect(error.skipped).toEqual([{ fileName: 'same.pdf', reason: 'duplicate' }])
+    expect(error.created).toEqual([])
+    backend.storage.saveCandidate = real
   })
 })

@@ -31,6 +31,26 @@ describe('extractJson', () => {
     expect(extractJson('```json\n{"a":1}\n```')).toEqual({ a: 1 })
   })
 
+  test('finds the object when the text before it contains braces', () => {
+    expect(extractJson('按 {JD} 评分，结果如下：{"a":1}')).toEqual({ a: 1 })
+  })
+
+  test('finds the object when the text after it contains braces', () => {
+    expect(extractJson('{"a":1}\n注：以上为 {参考}')).toEqual({ a: 1 })
+  })
+
+  test('braces inside a string value do not end the object early', () => {
+    expect(extractJson('结果：{"reason":"用 } 和 { 表示","a":1} 完毕')).toEqual({ reason: '用 } 和 { 表示', a: 1 })
+  })
+
+  test('an escaped quote inside a string does not end the string', () => {
+    expect(extractJson('说明 {"q":"他说\\"好{\\"","a":1}')).toEqual({ q: '他说"好{"', a: 1 })
+  })
+
+  test('with two objects the one that holds the scores wins', () => {
+    expect(extractJson('示例 {"scores":{}} 实际 {"scores":{"a":1}}')).toEqual({ scores: { a: 1 } })
+  })
+
   test('strips a code fence without a language tag', () => {
     expect(extractJson('```\n{"a":1}\n```')).toEqual({ a: 1 })
   })
@@ -144,12 +164,41 @@ describe('parseScoringResult', () => {
     expect(r.scores.education).toMatchObject({ score: null, status: 'not_mentioned' })
   })
 
-  test('an unknown or missing status with a valid score is treated as ok', () => {
+  test('a missing status with a valid score, reason and quote is treated as ok', () => {
     const noStatus = entry()
     delete (noStatus as Partial<typeof noStatus>).status
-    const r = parse(payload({ scores: { education: noStatus, skills: entry({ status: 'fine' }) } }))
+    const r = parse(payload({ scores: { education: noStatus, skills: entry() } }))
     expect(r.scores.education?.status).toBe('ok')
-    expect(r.scores.skills?.status).toBe('ok')
+  })
+
+  test('an unknown status is rejected, not read as ok', () => {
+    expect(() => parse(payload({ scores: { education: entry({ status: 'banana' }), skills: entry() } }))).toThrow(ValidationError)
+  })
+
+  test('a score of 10 with no reason is rejected', () => {
+    expect(() => parse(payload({ scores: { education: entry({ reason: '' }), skills: entry() } }))).toThrow(/理由/)
+    expect(() => parse(payload({ scores: { education: entry({ reason: '   ' }), skills: entry() } }))).toThrow(ValidationError)
+    const noReason = entry()
+    delete (noReason as Partial<typeof noReason>).reason
+    expect(() => parse(payload({ scores: { education: noReason, skills: entry() } }))).toThrow(ValidationError)
+  })
+
+  test('a score with no quote is rejected, because every score must point at the resume', () => {
+    expect(() => parse(payload({ scores: { education: entry({ evidence: [] }), skills: entry() } }))).toThrow(/引用/)
+    expect(() => parse(payload({ scores: { education: entry({ evidence: ['', '  ', 3] }), skills: entry() } }))).toThrow(ValidationError)
+    const noEvidence = entry()
+    delete (noEvidence as Partial<typeof noEvidence>).evidence
+    expect(() => parse(payload({ scores: { education: noEvidence, skills: entry() } }))).toThrow(ValidationError)
+  })
+
+  test('not_mentioned needs neither a quote nor a reason', () => {
+    const r = parse(payload({ scores: { education: { score: null, status: 'not_mentioned', evidence: [] }, skills: entry() } }))
+    expect(r.scores.education).toMatchObject({ score: null, status: 'not_mentioned', reason: '', evidence: [] })
+  })
+
+  test('a quote that is not in the resume does not make the score invalid, it is marked unverified', () => {
+    const r = parse(payload({ scores: { education: entry({ evidence: ['简历里没有这句话'] }), skills: entry() } }))
+    expect(r.scores.education?.evidence).toEqual([{ quote: '简历里没有这句话', verified: false }])
   })
 
   test('keeps only the first 3 quotes and drops elements that are not non-empty strings', () => {
@@ -158,10 +207,9 @@ describe('parseScoringResult', () => {
     expect(r.scores.education?.evidence.map((e) => e.quote)).toEqual(['复旦大学 金融硕士', '使用 SQL', 'Power BI'])
   })
 
-  test('a missing or non-array evidence field becomes an empty list', () => {
-    const noEvidence = entry()
-    delete (noEvidence as Partial<typeof noEvidence>).evidence
-    const r = parse(payload({ scores: { education: noEvidence, skills: entry({ evidence: '复旦大学' }) } }))
+  test('a missing or non-array evidence field becomes an empty list for a not_mentioned dimension', () => {
+    const noEvidence = { score: null, status: 'not_mentioned' }
+    const r = parse(payload({ scores: { education: noEvidence, skills: { ...noEvidence, evidence: '复旦大学' } } }))
     expect(r.scores.education?.evidence).toEqual([])
     expect(r.scores.skills?.evidence).toEqual([])
   })
@@ -183,10 +231,9 @@ describe('parseScoringResult', () => {
     expect(parse(payload({ name: '  林晓雯 ' })).name).toBe('林晓雯')
   })
 
-  test('a missing reason becomes an empty string', () => {
-    const noReason = entry()
-    delete (noReason as Partial<typeof noReason>).reason
-    expect(parse(payload({ scores: { education: noReason, skills: entry() } })).scores.education?.reason).toBe('')
+  test('a missing reason on a not_mentioned dimension becomes an empty string', () => {
+    const r = parse(payload({ scores: { education: { score: null, status: 'not_mentioned' }, skills: entry() } }))
+    expect(r.scores.education?.reason).toBe('')
   })
 
   test.each([[null], [[]], [7], ['text']])('rejects a top-level value of %j', (value) => {

@@ -10,6 +10,14 @@ import { ValidationError, parseScoringResult } from './validate'
 
 const VALIDATION_RETRIES = 2
 
+/** The lease this candidate was scored under belongs to someone else now, or the candidate was deleted. */
+export class LeaseLostError extends Error {
+  constructor() {
+    super('the scoring lease was lost')
+    this.name = 'LeaseLostError'
+  }
+}
+
 /** The same candidate with the scoring lease removed. */
 export function clearLease(c: Candidate): Candidate {
   const { scoringBy: _by, scoringStartedAt: _at, ...rest } = c
@@ -35,7 +43,13 @@ function failureText(error: unknown): string {
 
 /**
  * Score one candidate against the job and save the result. The candidate ends as `done` or
- * `failed`, never stuck in `scoring`. Only an abort throws, and then nothing is written.
+ * `failed`, never stuck in `scoring`. A model failure is saved as `failed`. Three things throw
+ * and write nothing more: an abort, a storage error while saving (not the model's fault, so the
+ * candidate must not be marked failed for it), and LeaseLostError.
+ *
+ * A candidate that carries a lease (the queue passes one it has claimed) is saved with
+ * saveIfLeased, so a scorer that was too slow can neither overwrite the colleague who took the
+ * lease over nor bring back a candidate that was deleted meanwhile. Without a lease it is a plain save.
  */
 export async function scoreCandidate(
   c: Candidate,
@@ -50,7 +64,11 @@ export async function scoreCandidate(
   const jdChanged = c.scoredJdVersion !== job.jdVersion
   const keptScores = jdChanged ? {} : c.scores
   const save = async (next: Candidate): Promise<Candidate> => {
-    await backend.storage.saveCandidate(next)
+    if (c.scoringBy !== undefined && c.scoringStartedAt !== undefined) {
+      if (!(await backend.storage.saveIfLeased(next, c.scoringBy, c.scoringStartedAt))) throw new LeaseLostError()
+    } else {
+      await backend.storage.saveCandidate(next)
+    }
     return next
   }
 
@@ -64,6 +82,7 @@ export async function scoreCandidate(
   }
 
   const { system, user } = buildScoringMessages({ jd: job.jd, resumeText: c.resumeText, dimensions })
+  let finished: Candidate
   try {
     const parsed = await withRetry(
       async () => parseScoringResult(await backend.llm.complete(system, user, { signal }), dimensions, c.resumeText),
@@ -72,16 +91,18 @@ export async function scoreCandidate(
     // A reply that arrives after the abort belongs to work the caller no longer wants.
     if (signal?.aborted) throw abortError()
     const { error: _error, ...rest } = clearLease(c)
-    return await save({
+    finished = {
       ...rest,
       name: parsed.name || c.name,
       summary: parsed.summary || c.summary,
       scores: { ...keptScores, ...parsed.scores },
       scoredJdVersion: job.jdVersion,
       status: 'done',
-    })
+    }
   } catch (error) {
     if (isAbortError(error) || signal?.aborted) throw isAbortError(error) ? error : abortError()
-    return save({ ...clearLease(c), status: 'failed', error: failureText(error) })
+    finished = { ...clearLease(c), status: 'failed', error: failureText(error) }
   }
+  // Saving is outside the try on purpose: a storage error here says nothing about the model.
+  return save(finished)
 }

@@ -14,6 +14,24 @@ export interface IngestResult {
   skipped: SkippedFile[]
 }
 
+/**
+ * Saving a candidate failed part way through a batch. What was already saved is in `created`
+ * (those candidates exist and the caller must show and queue them), `skipped` holds the
+ * duplicates found so far, and `notProcessed` lists the files that were not tried because the
+ * storage is not answering.
+ */
+export class IngestError extends Error {
+  constructor(
+    cause: unknown,
+    public created: Candidate[],
+    public skipped: SkippedFile[],
+    public notProcessed: string[],
+  ) {
+    super(errorText(cause), { cause })
+    this.name = 'IngestError'
+  }
+}
+
 // Case and Unicode normalisation: macOS hands out decomposed names, other systems composed ones.
 const nameKey = (fileName: string): string => fileName.normalize('NFC').toLowerCase()
 
@@ -42,14 +60,18 @@ export async function ingestFiles(
   // A failed upload may be retried under the same name, so only working candidates block a name.
   const taken = new Set((await storage.listCandidates(job.id)).filter((c) => c.status !== 'failed').map((c) => nameKey(c.fileName)))
 
-  for (const file of files) {
+  for (const [at, file] of files.entries()) {
     if (taken.has(nameKey(file.name))) {
       skipped.push({ fileName: file.name, reason: 'duplicate' })
       continue
     }
-    const candidate = await ingestOne(file, job, backend, userId, now())
-    if (candidate.status !== 'failed') taken.add(nameKey(file.name))
-    created.push(candidate)
+    try {
+      const candidate = await ingestOne(file, job, backend, userId, now())
+      if (candidate.status !== 'failed') taken.add(nameKey(file.name))
+      created.push(candidate)
+    } catch (error) {
+      throw new IngestError(error, created, skipped, files.slice(at).map((f) => f.name))
+    }
   }
   return { created, skipped }
 }

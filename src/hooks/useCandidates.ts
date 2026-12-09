@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { AppUser } from '../adapters/types'
-import { ingestFiles } from '../core/ingest'
+import { IngestError, ingestFiles } from '../core/ingest'
 import { needsScoring } from '../core/lifecycle'
 import { createScoringQueue, DEFAULT_LEASE_MS, type ScoringQueue } from '../core/queue'
 import { rankCandidates, type RankedCandidate } from '../core/rank'
@@ -194,12 +194,24 @@ export function useCandidates(job: Job | null, user: AppUser): CandidatesState {
         const j = jobRef.current
         if (!s || !j || s.jobId !== j.id) return { skipped: [] }
         if (readyJobId.current !== j.id) throw new Error('候选人列表还在加载，请稍后再上传')
-        const { created, skipped } = await ingestFiles(files, j, backend, userId)
-        if (session.current === s) {
+        const show = (created: Candidate[]) => {
+          if (session.current !== s) return
           commit([...rowsRef.current, ...created])
           enqueue(created.filter((c) => c.status === 'scoring').map((c) => c.id))
         }
-        return { skipped: skipped.map((f) => f.fileName) }
+        try {
+          const { created, skipped } = await ingestFiles(files, j, backend, userId)
+          show(created)
+          return { skipped: skipped.map((f) => f.fileName) }
+        } catch (error) {
+          // Candidates saved before the failure exist in storage: show and queue them, then tell the user the rest.
+          if (error instanceof IngestError) {
+            show(error.created)
+            const left = error.notProcessed.length
+            throw new Error(`${error.message}（已保存 ${error.created.length} 份，未处理 ${left} 份：${error.notProcessed.join('、')}，请稍后重新上传）`)
+          }
+          throw error
+        }
       })
       uploads.current = run.catch(() => undefined)
       return run

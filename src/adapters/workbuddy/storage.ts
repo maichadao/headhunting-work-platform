@@ -1,7 +1,17 @@
 import type { Candidate, Job } from '../../core/types'
 import type { Storage } from '../types'
 import type { DatabaseCloud, DbResult, StorageCloud } from './cloud'
-import { candidateToRow, jobToRow, rowToCandidate, rowToJob, type CandidateRow, type JobRow } from './mapping'
+import {
+  candidateToRow,
+  jobToRow,
+  LEASE_COLUMNS,
+  leaseFreeFilter,
+  leaseToRow,
+  rowToCandidate,
+  rowToJob,
+  type CandidateRow,
+  type JobRow,
+} from './mapping'
 
 const SIGNED_URL_SECONDS = 600
 // Same rule as the local backend, so a file keeps the same name wherever it is stored.
@@ -89,11 +99,27 @@ export function createWorkBuddyStorage(cloud: DatabaseCloud & StorageCloud): Sto
       // is: no lease at all, or a lease that started before `staleBefore`.
       const rows = rowsOf<{ id: string }>(
         await candidates()
-          .update({ scoring_by: by, scoring_started_at: at })
+          .update(leaseToRow(by, at))
           .eq('id', id)
-          .or(`scoring_started_at.is.null,scoring_started_at.lt.${staleBefore}`)
+          .or(leaseFreeFilter(staleBefore))
           .select('id'),
         '领取候选人',
+      )
+      return rows.length > 0
+    },
+
+    async saveIfLeased(c, by, at) {
+      // One conditional UPDATE: it matches nothing when the lease changed or the row is gone, so it
+      // can never insert (unlike upsert). The id stays out of the body, it only appears in the filter.
+      const { id: _id, ...values } = candidateToRow(c)
+      const rows = rowsOf<{ id: string }>(
+        await candidates()
+          .update(values as unknown as Record<string, unknown>)
+          .eq('id', c.id)
+          .eq(LEASE_COLUMNS.by, by)
+          .eq(LEASE_COLUMNS.at, at)
+          .select('id'),
+        '保存候选人',
       )
       return rows.length > 0
     },

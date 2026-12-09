@@ -1,7 +1,7 @@
 import type { Backend } from '../adapters/types'
 import { isAbortError } from './abort'
 import { hasScoringWork, needsScoring } from './lifecycle'
-import { clearLease, scoreCandidate } from './scoring'
+import { LeaseLostError, clearLease, scoreCandidate } from './scoring'
 import type { Candidate, Job } from './types'
 
 export const DEFAULT_CONCURRENCY = 2
@@ -69,13 +69,26 @@ export function createScoringQueue(backend: Backend, opts: ScoringQueueOptions):
     for (const resolve of waiters) resolve()
   }
 
-  /** Put the candidate back as it was before the claim. Best effort: the lease expires by itself anyway. */
-  async function release(before: Candidate): Promise<void> {
+  /**
+   * Put the candidate back as it was before the claim, but only while the lease is still mine:
+   * after a takeover the candidate belongs to the new owner and must be left alone. Best effort:
+   * an unreleased lease expires by itself anyway.
+   */
+  async function release(before: Candidate, at: number): Promise<void> {
     try {
-      await storage.saveCandidate(before)
-      onUpdate(before)
+      if (await storage.saveIfLeased(before, userId, at)) onUpdate(before)
     } catch {
       // Nothing more to do: another member can take the candidate over when the lease runs out.
+    }
+  }
+
+  /** The lease was lost: show whatever the candidate looks like now (the colleague's result), if it still exists. */
+  async function showCurrent(id: string): Promise<void> {
+    try {
+      const now = await storage.getCandidate(id)
+      if (now) onUpdate(now)
+    } catch {
+      // The next load shows it.
     }
   }
 
@@ -95,19 +108,23 @@ export function createScoringQueue(backend: Backend, opts: ScoringQueueOptions):
     let restore: Candidate | undefined = before
     try {
       if (signal.aborted || !hasScoringWork(fresh, job)) {
-        await storage.saveCandidate(before)
+        if (!(await storage.saveIfLeased(before, userId, at))) throw new LeaseLostError()
         restore = undefined
         onUpdate(before)
         return
       }
       const claimed: Candidate = { ...fresh, status: 'scoring', scoringBy: userId, scoringStartedAt: at }
-      await storage.saveCandidate(claimed)
+      if (!(await storage.saveIfLeased(claimed, userId, at))) throw new LeaseLostError()
       onUpdate(claimed)
       const result = await scoreCandidate(claimed, job, backend, { signal })
       restore = undefined
       onUpdate(result)
     } catch (error) {
-      if (restore) await release(restore)
+      if (error instanceof LeaseLostError) {
+        await showCurrent(item.id)
+        return
+      }
+      if (restore) await release(restore, at)
       throw error
     }
   }

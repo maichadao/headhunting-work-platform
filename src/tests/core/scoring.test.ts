@@ -122,8 +122,8 @@ describe('scoreCandidate: a new candidate', () => {
       summary: 's',
       scores: {
         education: { score: 6, status: 'ok', reason: 'r', evidence: ['使用 Excel 做财务分析', '主导公司 IPO 上市'] },
-        skills: { score: 6, status: 'ok', reason: 'r', evidence: [] },
-        stability: { score: 6, status: 'ok', reason: 'r', evidence: [] },
+        skills: { score: 6, status: 'ok', reason: 'r', evidence: ['主导年度预算编制'] },
+        stability: { score: 6, status: 'ok', reason: 'r', evidence: ['主导年度预算编制'] },
       },
     })
     const { llm } = scripted([reply])
@@ -186,6 +186,7 @@ describe('scoreCandidate: re-scoring', () => {
       candidate: { scoringBy: 'alice', scoringStartedAt: 5 },
       llm,
     })
+    await backend.storage.saveCandidate(candidate) // the queue has claimed it: the lease is in the store
     const result = await scoreCandidate(candidate, job, backend)
     expect(calls).toHaveLength(0)
     expect(result).toMatchObject({ status: 'done', scoredJdVersion: job.jdVersion })
@@ -210,6 +211,7 @@ describe('scoreCandidate: failures end as failed, never stuck in scoring', () =>
   test('three invalid replies in a row → failed with a Chinese message, three calls made', async () => {
     const { llm, calls } = scripted(['这不是 JSON'])
     const { backend, job, candidate } = setup({ candidate: { scoringBy: 'alice', scoringStartedAt: 5 }, llm })
+    await backend.storage.saveCandidate(candidate) // the queue has claimed it: the lease is in the store
     const result = await scoreCandidate(candidate, job, backend)
     expect(calls).toHaveLength(3)
     expect(result.status).toBe('failed')
@@ -341,5 +343,37 @@ describe('scoreCandidate: cancelling', () => {
     await backend.storage.saveCandidate(candidate)
     await expect(scoreCandidate(candidate, job, backend, { signal: controller.signal })).rejects.toMatchObject({ name: 'AbortError' })
     expect(await backend.storage.getCandidate(candidate.id)).toEqual(candidate)
+  })
+})
+
+describe('scoreCandidate: writing under a lease', () => {
+  test('a candidate carrying a lease is saved only while the store still holds that lease', async () => {
+    const { llm } = echoLlm({ score: 4 })
+    const { backend, job, candidate } = setup({ candidate: { scoringBy: 'alice', scoringStartedAt: 5 }, llm })
+    await backend.storage.saveCandidate({ ...candidate, scoringBy: 'bob', scoringStartedAt: 900, summary: 'bob 的结果' })
+    await expect(scoreCandidate(candidate, job, backend)).rejects.toMatchObject({ name: 'LeaseLostError' })
+    expect((await backend.storage.getCandidate(candidate.id))?.summary).toBe('bob 的结果')
+  })
+
+  test('the same holds for a failed result: it does not overwrite the new owner either', async () => {
+    const { llm } = scripted(['这不是 JSON'])
+    const { backend, job, candidate } = setup({ candidate: { scoringBy: 'alice', scoringStartedAt: 5 }, llm })
+    await backend.storage.saveCandidate({ ...candidate, scoringBy: 'bob', scoringStartedAt: 900, status: 'done' })
+    await expect(scoreCandidate(candidate, job, backend)).rejects.toMatchObject({ name: 'LeaseLostError' })
+    expect((await backend.storage.getCandidate(candidate.id))?.status).toBe('done')
+  })
+})
+
+describe('scoreCandidate: a storage failure is not a scoring failure', () => {
+  test('when saving the finished scores fails the error is thrown and no "failed" copy is written', async () => {
+    const { llm } = echoLlm()
+    const { backend, job, candidate } = setup({ llm })
+    const written: string[] = []
+    backend.storage.saveCandidate = async (c) => {
+      written.push(c.status)
+      if (c.status === 'done') throw new Error('disk full')
+    }
+    await expect(scoreCandidate(candidate, job, backend)).rejects.toThrow('disk full')
+    expect(written).toEqual(['done'])
   })
 })
