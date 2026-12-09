@@ -1,0 +1,20 @@
+# Real resumes and unrelated reference material: never commit
+cvs/
+0-AI实践-from人瑞/
+1-培训资料-from噗噗/
+
+# Dependencies and build output
+node_modules/
+dist/
+data/
+
+# Local-only files
+.DS_Store
+*.local
+
+# Test artifacts
+src/test-results/
+src/playwright-report/
+
+# Executor scratch space
+.superpowers/
