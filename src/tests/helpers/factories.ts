@@ -1,5 +1,5 @@
-import { defaultDimensionSettings } from '../../core/dimensions'
-import type { Candidate, Job } from '../../core/types'
+import { DIMENSIONS, defaultDimensionSettings } from '../../core/dimensions'
+import type { Candidate, DimensionKey, DimensionScore, DimensionSetting, Job, Level } from '../../core/types'
 
 let seq = 0
 
@@ -33,4 +33,13 @@ export function makeCandidate(over: Partial<Candidate> = {}): Candidate {
     createdAt: 2000 + seq,
     ...over,
   }
+}
+
+/** All 8 dimension settings, with only `keys` enabled. Always in DIMENSIONS order. */
+export function dimsEnabled(keys: DimensionKey[], level: Level = 3): DimensionSetting[] {
+  return DIMENSIONS.map((d) => ({ key: d.key, enabled: keys.includes(d.key), level }))
+}
+
+export function okScore(score: number, reason = '理由'): DimensionScore {
+  return { score, status: 'ok', reason, evidence: [] }
 }

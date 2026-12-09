@@ -4,6 +4,11 @@ export function abortError(): Error {
   return error
 }
 
+/** True for an AbortError raised by us or by fetch (a DOMException named "AbortError"). */
+export function isAbortError(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && (error as { name?: unknown }).name === 'AbortError'
+}
+
 /** Resolve after `ms`. Rejects with AbortError as soon as `signal` aborts, and clears the timer. */
 export function abortableSleep(ms: number, signal?: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
