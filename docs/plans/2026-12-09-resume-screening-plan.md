@@ -84,7 +84,7 @@ src/
 
 `vite.config.ts` 要点：
 - plugins 用 react 和 tailwindcss。
-- `server` 配置：`{ host: '0.0.0.0', port: Number(process.env.PORT) || 5173, allowedHosts: true, fs: { allow: ['..'] } }`。`fs.allow` 是为了能 import `../prompts`。
+- `server` 配置：`{ host: '0.0.0.0', port: Number(process.env.PORT) || 5173, allowedHosts: true, fs: { allow: ['.', '../prompts'] } }`。`fs.allow` 是为了能 import `../prompts`；不要写成 `['..']`，服务器监听 0.0.0.0，那样仓库根目录（含 `cvs/` 真人简历）都能被网络读到。
 - `preview` 用同样的 host、port、allowedHosts。
 - `test` 配置：`{ include: ['tests/**/*.test.{ts,tsx}'], environment: 'node' }`。
 
