@@ -10,7 +10,10 @@ export default defineConfig({
     host: '0.0.0.0',
     port,
     allowedHosts: true,
-    fs: { allow: ['..'] },
+    // The server listens on 0.0.0.0, so anything allowed here is readable by anyone who can reach the
+    // port. src/ is the project root; prompts/ is imported by core/prompt.ts. Not '..': that would also
+    // serve cvs/ (real resumes) and everything else in the repository.
+    fs: { allow: ['.', '../prompts'] },
   },
   preview: {
     host: '0.0.0.0',
