@@ -1,7 +1,7 @@
 # 简历智能筛选平台 · 设计文档
 
 - 日期：2026-12-09
-- 状态：已确认（2026-12-09）
+- 状态：已实现，待 WorkBuddy 联调（设计确认于 2026-12-09）
 - 定位：内部演示 Demo，后续通过 WorkBuddy 发布为网站应用
 
 ## 1. 意图
@@ -81,8 +81,11 @@
  │   ├─ redact   打分前剔除受保护字段行（性别/年龄/出生/籍贯/民族/政治面貌/婚育）
  │   ├─ prompt   组装打分提示词
  │   ├─ validate 校验 LLM 返回 JSON；逐条核验引用是否出现在原文
- │   ├─ rank     按权重计算综合分并排序（前端实时）
- │   └─ queue    打分队列，并发 2，失败重试 2 次；领取任务时写租约
+ │   ├─ rank     按权重计算综合分并排序（前端实时）；displayStatus() 推导 stale
+ │   ├─ retry    重试：校验失败最多重试 2 次；限流按 retryAfterMs 等待，最多 5 次
+ │   ├─ lifecycle JD / 维度修改规则（只改空白不升 jdVersion）；哪些候选人需要（重新）打分
+ │   ├─ scoring  单个候选人的打分（补缺失维度、失败保留旧分、清租约）
+ │   └─ queue    打分队列，并发 2；领取任务时写租约
  │               （scoringBy + scoringStartedAt），他人跳过 5 分钟内的租约，
  │               超时视为中断、可被任何成员重新领取（我方决定：v1 队列在浏览器跑，
  │               上传者关页面后由下一个打开该岗位的成员续跑）
@@ -151,8 +154,8 @@ Job {
 Candidate {
   id, jobId, name,                // name 由大模型从简历中提取，失败用文件名
   resumePath, fileName, resumeText, // resumePath 为文件存储路径；resumeText 为解析后全文
-  status: 'parsing' | 'scoring' | 'done' | 'failed' | 'stale',
-  scoredJdVersion: number,        // ≠ Job.jdVersion 时视为 stale
+  status: 'parsing' | 'scoring' | 'done' | 'failed',   // 入库的只有这四个
+  scoredJdVersion: number,        // 打分时的 Job.jdVersion
   scoringBy?, scoringStartedAt?,  // 打分租约（见 §5 queue）
   scores: Record<dimKey, {
     score: number | null,
@@ -165,7 +168,7 @@ Candidate {
 }
 ```
 
-综合分不入库，前端按当前权重即时算。
+综合分不入库，前端按当前权重即时算。`stale`（待重评）也不入库：界面状态由 `core/rank.ts` 的 `displayStatus()` 推导，`status === 'done'` 且 `scoredJdVersion ≠ Job.jdVersion` 时显示为 `stale`。存成字段的话，改 JD 要批量改写所有候选人，多人同时操作时容易漏改。
 
 落到 WorkBuddy 关系型数据库时：三张表 `jobs`、`candidates`、`members`（`email` 一列），字段改用 snake_case（`jd_version`、`scored_jd_version`、`resume_path` 等）；`dimensions` 和 `scores` 存 JSON 列，不拆子表（我方决定：几十条数据规模下拆表只增加复杂度）。字段名映射只在 `adapters/workbuddy/` 里做，core 一律用上面的 camelCase。原始简历放文件存储 `sharedPath(上传者id, 'resumes/{jobId}/{candidateId}-{文件名}')`。
 
@@ -199,8 +202,9 @@ Candidate {
 ## 11. 登录与安全
 
 - 用 WorkBuddy 统一登录或邮箱登录；非白名单账号登录后只看到"无权限"。
-- 白名单存在 `members` 集合（仅 email 字段），v1 不做应用内管理界面，由你在 CloudBase 管理页「数据」中手工增删（我方决定：避免引入管理员角色）。
-- 所有数据只对已登录白名单成员可读写（CloudBase 权限规则）。
+- 白名单存在 `members` 表（仅 email 一列），v1 不做应用内管理界面，由你在 WorkBuddy 的数据库管理页中手工增删（我方决定：避免引入管理员角色）。
+- 所有数据只对已登录白名单成员可读写（数据库权限规则，建表和权限要求见 `src/adapters/workbuddy/schema.sql`）。
+- 前端的“无权限”页只是界面：应用只在确认登录且在白名单后才读取任何数据，真正的访问控制必须由数据库和文件存储的权限规则承担。
 - 本地开发版无登录。
 - 预览与正式共用数据 → 测试一律用脱敏或虚构简历。
 
@@ -222,7 +226,7 @@ headhunting-work-platform/
 │   ├── scoring-prompt.md  # 运行时打分提示词（唯一来源）
 │   └── workbuddy-build.md # 交给 WorkBuddy 的接入与发布提示词
 ├── src/                   # 应用代码（Vite 项目根）
-│   ├── core/  adapters/  components/  pages/
+│   ├── core/  adapters/  components/  hooks/
 │   └── tests/
 └── cvs/                   # 真实样例简历，含个人信息，不进 Git、不上传到 WorkBuddy 预览
 ```
@@ -248,7 +252,7 @@ headhunting-work-platform/
 
 - 单元测试：`rank`（权重归一化、排序、不完整候选人排序）、`validate`（非法 JSON、越界分数、引用核验）、`redact`、`parse`（用虚构 PDF/DOCX 夹具）。
 - 端到端：本地模拟 LLM 下跑通"新建岗位 → 上传 → 打分 → 排行 → 调权重 → 改 JD 重评"。
-- 真实效果：用 `cvs/` 中 6 份样例 + 一个真实 JD 人工抽查评分合理性（本地进行，不上传平台）。
+- 真实效果：真实模型只能在 WorkBuddy 的云环境里调用，本机的模拟模型验证不了提示词质量和注入防护。用 `demo/` 的 6 份虚构简历 + 财务分析师 JD，按 `prompts/workbuddy-build.md` 联调清单第 8 项人工抽查。`cvs/` 的真人简历不参与任何测试和联调。
 
 ## 15. 留给实现者自行决定
 

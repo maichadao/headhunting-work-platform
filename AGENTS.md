@@ -30,7 +30,7 @@ headhunting-work-platform/
 
 ## 硬规则
 
-- 只允许修改 `src/adapters/` 和 WorkBuddy 自身需要的配置文件；改 `src/core/` 前必须说明原因。
+- 只允许修改 `src/adapters/` 和 WorkBuddy 自身需要的配置文件（`src/vite.config.ts`、`src/.env.production`）；改 `src/core/` 前必须说明原因，等用户同意。
 - 不得改动数据结构字段名；新增字段可以。
 - 打分提示词只在 `prompts/scoring-prompt.md` 修改。
 - 改完运行 `npm test`，全部通过才算完成。
@@ -55,6 +55,10 @@ headhunting-work-platform/
 环境变量 `VITE_BACKEND` 有两个值：
 - `local`（默认）：IndexedDB + 模拟大模型 + 免登录，用于开发和演示。
 - `workbuddy`：基于 `@tencent-ai/workbuddy-cloud-sdk` 的云服务实现，需要登录和成员白名单。
+
+`npm run build` 读取 `src/.env.production`，默认就是 `workbuddy`；`npm run dev` 不读它，默认 `local`。所以预览如果用开发服务器启动，要显式设 `VITE_BACKEND=workbuddy`，否则会静默回到免登录的模拟后端。本地用的生产构建：`VITE_BACKEND=local npm run build`（产物里不含 SDK）。
+
+云服务的三项公开配置填在 `src/adapters/workbuddy/config.ts`（`endpoint` 留空，跟随页面域名）。表结构和权限要求见 `src/adapters/workbuddy/schema.sql`。接入与联调步骤见 `prompts/workbuddy-build.md`。
 
 ## 数据安全
 
