@@ -37,7 +37,7 @@ headhunting-work-platform/
 
 ## 命名与数据
 
-- `src/core/` 里的字段一律 camelCase；数据库列用 snake_case，转换只在 `src/adapters/workbuddy/mapping.ts` 里做。
+- `src/core/` 里的字段一律 camelCase；数据库列用 snake_case，列名和租约的过滤写法只在 `src/adapters/workbuddy/mapping.ts` 里（`mapping.ts` 导出 `LEASE_COLUMNS`、`leaseToRow`、`leaseFreeFilter`，`storage.ts` 不再自己拼）。
 - `src/core/` 不得 import `adapters/local`、`adapters/workbuddy`、SDK 或 React，只能 import `adapters/types.ts`。例外：`core/parse.ts` 可以 import pdfjs-dist 和 mammoth。
 
 ## 命令（在 `src/` 下执行）
