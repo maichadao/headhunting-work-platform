@@ -1,0 +1,64 @@
+# AGENTS.md
+
+猎头团队用的简历智能筛选平台：输入岗位 JD 和一批简历，大模型按可选维度打分，前端按权重实时排行。内部演示 Demo，最终通过 WorkBuddy 发布为网站应用。
+
+设计文档：`docs/design/2026-12-09-resume-screening-design.md`。实施计划：`docs/plans/`。
+
+## 目录约定
+
+```
+headhunting-work-platform/
+├── AGENTS.md              # 给 WorkBuddy / 任何 AI 的项目规则
+├── CLAUDE.md              # 一行：见 AGENTS.md
+├── README.md              # 人看的：是什么、怎么跑
+├── .gitignore
+├── docs/
+│   ├── design/            # 设计文档
+│   ├── plans/             # 实施计划
+│   └── prototype/         # 单文件可点击 HTML 原型（假数据）
+├── demo/                  # 虚构 JD 与简历（演示和测试用）
+├── scripts/               # 辅助脚本（如生成演示简历）
+├── prompts/
+│   ├── scoring-prompt.md  # 运行时打分提示词（唯一来源）
+│   └── workbuddy-build.md # 交给 WorkBuddy 的接入与发布提示词
+├── src/                   # 应用代码（Vite 项目根，npm 命令都在这里执行）
+│   ├── core/              # 纯逻辑：权重、排序、脱敏、提示词、校验、打分、队列
+│   ├── adapters/          # types.ts 接口；local/ 本地实现；workbuddy/ SDK 实现
+│   ├── components/  hooks/  tests/
+└── cvs/                   # 真人简历，不进 Git
+```
+
+## 硬规则
+
+- 只允许修改 `src/adapters/` 和 WorkBuddy 自身需要的配置文件；改 `src/core/` 前必须说明原因。
+- 不得改动数据结构字段名；新增字段可以。
+- 打分提示词只在 `prompts/scoring-prompt.md` 修改。
+- 改完运行 `npm test`，全部通过才算完成。
+
+## 命名与数据
+
+- `src/core/` 里的字段一律 camelCase；数据库列用 snake_case，转换只在 `src/adapters/workbuddy/mapping.ts` 里做。
+- `src/core/` 不得 import `adapters/local`、`adapters/workbuddy`、SDK 或 React，只能 import `adapters/types.ts`。例外：`core/parse.ts` 可以 import pdfjs-dist 和 mammoth。
+
+## 命令（在 `src/` 下执行）
+
+| 命令 | 作用 |
+|---|---|
+| `npm run dev` | 本地开发服务器 |
+| `npm test` | 单元与组件测试 |
+| `npm run typecheck` | 类型检查 |
+| `npm run e2e` | 端到端测试（本机 Chrome） |
+| `npm run build` | 生产构建 |
+
+## 后端切换
+
+环境变量 `VITE_BACKEND` 有两个值：
+- `local`（默认）：IndexedDB + 模拟大模型 + 免登录，用于开发和演示。
+- `workbuddy`：基于 `@tencent-ai/workbuddy-cloud-sdk` 的云服务实现，需要登录和成员白名单。
+
+## 数据安全
+
+- `cvs/` 是真人简历：禁止读取、上传、提交。
+- 测试和演示只用 `demo/` 里的虚构简历。
+- 预览与正式环境共用云数据，发布前清理测试数据。
+- 大模型必须关闭匿名访问，否则未登录访客的调用会扣账号积分。
