@@ -24,6 +24,11 @@ export interface ScoringQueue {
   enqueue(candidateIds: string[], job: Job): void
   /** Resolves when nothing is queued or in flight. */
   idle(): Promise<void>
+  /**
+   * Drop one candidate: take it out of the line, or abort its model call and put it back as it
+   * was. Resolves once the queue will no longer write to it, so the caller may delete it.
+   */
+  cancel(candidateId: string): Promise<void>
   /** Drop what is queued, abort what is in flight and put those candidates back as they were. */
   stop(): void
   /** Candidates queued or in flight. */
@@ -49,7 +54,7 @@ export function createScoringQueue(backend: Backend, opts: ScoringQueueOptions):
   // The newest job object wins: a JD edited while candidates wait is what they are scored against.
   const latestJob = new Map<string, Job>()
   const waiting: Item[] = []
-  const running = new Map<string, AbortController>()
+  const running = new Map<string, { controller: AbortController; finished: Promise<void> }>()
   // Enqueued again while being scored: look at it once more when the current run ends.
   const again = new Set<string>()
   let idleWaiters: Array<() => void> = []
@@ -124,13 +129,13 @@ export function createScoringQueue(backend: Backend, opts: ScoringQueueOptions):
     while (!stopped && running.size < concurrency && waiting.length > 0) {
       const item = waiting.shift()!
       const controller = new AbortController()
-      running.set(item.id, controller)
-      void run(item, controller.signal).then(() => {
+      const finished = run(item, controller.signal).then(() => {
         running.delete(item.id)
         if (again.delete(item.id) && !stopped) waiting.push(item)
         pump()
         settleIdle()
       })
+      running.set(item.id, { controller, finished })
     }
   }
 
@@ -151,11 +156,23 @@ export function createScoringQueue(backend: Backend, opts: ScoringQueueOptions):
       return new Promise<void>((resolve) => void idleWaiters.push(resolve))
     },
 
+    async cancel(candidateId) {
+      again.delete(candidateId)
+      const at = waiting.findIndex((w) => w.id === candidateId)
+      if (at >= 0) waiting.splice(at, 1)
+      const inFlight = running.get(candidateId)
+      if (inFlight) {
+        inFlight.controller.abort()
+        await inFlight.finished
+      }
+      settleIdle()
+    },
+
     stop() {
       stopped = true
       waiting.length = 0
       again.clear()
-      for (const controller of running.values()) controller.abort()
+      for (const { controller } of running.values()) controller.abort()
       settleIdle()
     },
 

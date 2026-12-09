@@ -419,3 +419,68 @@ describe('stop()', () => {
     await expect(queue.idle()).resolves.toBeUndefined()
   })
 })
+
+describe('cancel()', () => {
+  test('a candidate still waiting is dropped without any model call; the others go on', async () => {
+    const gate = gatedLlm()
+    const backend = makeBackend(gate.llm)
+    const [first, second, third] = await seed(backend, 3)
+    const queue = createScoringQueue(backend, { userId: 'alice', concurrency: 1, now: () => NOW, onUpdate: () => {} })
+    queue.enqueue([first.id, second.id, third.id], job)
+    await until(() => gate.waiting === 1)
+    await queue.cancel(second.id)
+    expect(queue.pending()).toBe(2)
+    const idle = queue.idle()
+    await gate.pump(() => gate.total >= 2 && gate.inFlight === 0)
+    await idle
+    expect(gate.total).toBe(2)
+    expect((await backend.storage.getCandidate(second.id))).toEqual(second)
+    expect((await backend.storage.getCandidate(third.id))?.status).toBe('done')
+  })
+
+  test('a candidate in flight is aborted and written back as it was before the promise resolves', async () => {
+    const gate = gatedLlm()
+    const backend = makeBackend(gate.llm)
+    const [c] = await seed(backend, 1)
+    const queue = createScoringQueue(backend, { userId: 'alice', now: () => NOW, onUpdate: () => {} })
+    queue.enqueue([c.id], job)
+    await until(() => gate.waiting === 1)
+    await queue.cancel(c.id)
+    expect(await backend.storage.getCandidate(c.id)).toEqual(c)
+    expect(gate.waiting).toBe(0)
+    expect(queue.pending()).toBe(0)
+    await queue.idle()
+  })
+
+  test('after cancel() deletes the record, nothing writes it back', async () => {
+    const gate = gatedLlm()
+    const backend = makeBackend(gate.llm)
+    const [c] = await seed(backend, 1)
+    const queue = createScoringQueue(backend, { userId: 'alice', now: () => NOW, onUpdate: () => {} })
+    queue.enqueue([c.id], job)
+    await until(() => gate.waiting === 1)
+    await queue.cancel(c.id)
+    await backend.storage.deleteCandidate(c.id)
+    gate.releaseAll()
+    await new Promise((r) => setTimeout(r, 30))
+    expect(await backend.storage.getCandidate(c.id)).toBeNull()
+  })
+
+  test('cancelling an id the queue does not know resolves at once', async () => {
+    const queue = createScoringQueue(makeBackend(), { userId: 'alice', onUpdate: () => {} })
+    await expect(queue.cancel('ghost')).resolves.toBeUndefined()
+  })
+
+  test('a cancelled candidate is not scored again because it was enqueued twice', async () => {
+    const gate = gatedLlm()
+    const backend = makeBackend(gate.llm)
+    const [c] = await seed(backend, 1)
+    const queue = createScoringQueue(backend, { userId: 'alice', now: () => NOW, onUpdate: () => {} })
+    queue.enqueue([c.id], job)
+    await until(() => gate.waiting === 1)
+    queue.enqueue([c.id], job) // marks it to be looked at again after this run
+    await queue.cancel(c.id)
+    await queue.idle()
+    expect(gate.total).toBe(1)
+  })
+})
