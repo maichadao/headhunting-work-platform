@@ -31,7 +31,9 @@
 整个方案建立在下面四件事上。**在做第 3 节之前**，先各用最小的试验确认，把结果记下来。
 
 1. **权限规则能表达“登录用户的邮箱在 `members` 表里”。** 目标：只有这样的用户能读写 `jobs`、`candidates`，匿名和非成员什么都读不到。如果 WorkBuddy 的权限规则做不到，**停下来问用户**。不要退而求其次改成“所有登录用户可读写”或“公开可读”：简历含手机号和邮箱，前端的“无权限”页面只是界面，挡不住直接调 SDK。
-2. **`candidates` 上的租约更新能执行。** 应用用一条语句抢占打分任务：`update candidates set scoring_by=…, scoring_started_at=… where id=… and (scoring_started_at is null or scoring_started_at < <毫秒时间戳>)`，并要求返回被更新的行。`scoring_started_at` 是 `bigint`。确认：租约空闲时返回 1 行；租约未过期时返回 0 行。
+2. **`candidates` 上的两条条件更新能执行。** `scoring_started_at` 是 `bigint`，两条都要求返回被更新的行：
+   - 抢租约：`update candidates set scoring_by=…, scoring_started_at=… where id=… and (scoring_started_at is null or scoring_started_at < <毫秒时间戳>)`。确认：租约空闲时返回 1 行；租约未过期时返回 0 行。
+   - 持租约时写结果：`update candidates set <除 id 外的所有列> where id=… and scoring_by=… and scoring_started_at=…`。确认：租约还是自己的时返回 1 行；租约已被别人接管、或这一行已被删除时返回 0 行，并且**不会新增一行**。这一条保证慢的打分者不会盖掉同事的新结果，也不会把已删除的简历写回来。
 3. **`upsert` 能写 `jsonb` 列（`jobs.dimensions`、`candidates.scores`）并原样读回。**
 4. **成员 B 能为成员 A 上传的文件（路径 `shared/<A 的用户 id>/resumes/…`）生成签名链接并删除它。** 文件存在上传者名下，同事之间要互相打开、互相删除。
 

@@ -1,4 +1,5 @@
-import { dimensionsToScore } from './scoring'
+import type { Storage } from '../adapters/types'
+import { clearLease, dimensionsToScore } from './scoring'
 import type { Candidate, DimensionSetting, Job } from './types'
 
 // A JD edit that only moves whitespace must not invalidate every score.
@@ -37,4 +38,37 @@ export function needsScoring(c: Candidate, job: Job, now: number, leaseMs: numbe
   if (!hasScoringWork(c, job)) return false
   if (c.status !== 'scoring') return true
   return c.scoringStartedAt === undefined || c.scoringStartedAt < now - leaseMs
+}
+
+export type ReopenResult =
+  | { kind: 'queued'; candidate: Candidate }
+  /** Nothing was changed: `candidate` is what the store holds now, or null when it was deleted. */
+  | { kind: 'unchanged'; candidate: Candidate | null }
+
+/**
+ * Put a failed candidate back to `scoring` so the queue picks it up. The page that asks may be
+ * looking at an old copy, so the stored candidate decides: it takes the lease first (so nobody
+ * else is writing it), re-reads it, and only if it is still `failed` writes `scoring` back, with
+ * the lease cleared. A candidate a colleague finished or is scoring is left as it is, and one
+ * that was deleted is not brought back. Throws on a storage error.
+ */
+export async function reopenFailed(
+  storage: Storage,
+  id: string,
+  userId: string,
+  leaseMs: number,
+  now: () => number = Date.now,
+): Promise<ReopenResult> {
+  const at = now()
+  if (!(await storage.claimCandidate(id, userId, at, at - leaseMs))) return { kind: 'unchanged', candidate: await storage.getCandidate(id) }
+  const stored = await storage.getCandidate(id)
+  if (!stored) return { kind: 'unchanged', candidate: null }
+  const released = clearLease(stored)
+  if (stored.status !== 'failed') {
+    await storage.saveIfLeased(released, userId, at)
+    return { kind: 'unchanged', candidate: released }
+  }
+  const next: Candidate = { ...released, status: 'scoring' }
+  if (!(await storage.saveIfLeased(next, userId, at))) return { kind: 'unchanged', candidate: await storage.getCandidate(id) }
+  return { kind: 'queued', candidate: next }
 }

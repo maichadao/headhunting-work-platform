@@ -45,8 +45,11 @@ create table if not exists members (
 -- 3. File storage: files are written to shared/<uploader id>/resumes/... . Every member must
 --    be able to read (create signed URLs for) and delete any file under shared/, because
 --    colleagues open and delete each other's resumes. Anonymous callers must read nothing.
--- 4. The candidates update statement used by the scoring lease must be allowed for members:
---      update candidates set scoring_by = ..., scoring_started_at = ... where id = ... and
---      (scoring_started_at is null or scoring_started_at < ...)
+-- 4. Two UPDATE statements on candidates must be allowed for members. Both are conditional, so a
+--    statement that matches no row changes nothing, and neither can insert a row:
+--      a) take the lease:  update candidates set scoring_by = ..., scoring_started_at = ... where id = ... and
+--         (scoring_started_at is null or scoring_started_at < ...)
+--      b) save while holding it: update candidates set <all columns but id> where id = ... and
+--         scoring_by = ... and scoring_started_at = ...   (returns the id; zero rows = lease lost or row deleted)
 -- 5. Turn OFF anonymous access to the LLM, otherwise anyone can spend the owner's credits.
 -- ---------------------------------------------------------------------------

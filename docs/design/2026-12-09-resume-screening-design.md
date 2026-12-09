@@ -93,7 +93,8 @@
      ├─ types.ts    接口定义（core 只依赖这里）
      │    LLMClient { complete(system, user, { signal }): Promise<string> }
      │      限流时抛 RateLimitError(retryAfterMs)，queue 按它等待后重试
-     │    Storage   { jobs / candidates / members 的增删改查 + 简历文件上传/取链接 }
+     │    Storage   { jobs / candidates / members 的增删改查 + 简历文件上传/取链接
+     │                + claimCandidate（原子抢租约）+ saveIfLeased（持租约时才写；租约被接管或记录已删则写 0 行） }
      │    Auth      { currentUser / signIn / signOut / isMember }
      ├─ local/      IndexedDB + 模拟 LLM + 免登录（本地开发与演示，默认启用）
      └─ workbuddy/  基于 workbuddy-cloud-sdk 的实现（我方先按 SDK 类型写好并通过类型检查；

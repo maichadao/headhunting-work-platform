@@ -377,6 +377,42 @@ describe('useCandidates: failures, retry, remove', () => {
     expect(h.result.current.cands.ranked[0].candidate.error).toBeUndefined()
   })
 
+  test('retry does not overwrite a result a colleague has saved since this page last looked', async () => {
+    const backend = makeBackend()
+    const h = setup(backend)
+    await openNewJob(h)
+    const failed = makeCandidate({ jobId: h.result.current.job!.id, status: 'failed', error: '评分失败：x', resumeText: '使用 Excel 做财务分析', scoredJdVersion: h.result.current.job!.jdVersion })
+    await backend.storage.saveCandidate(failed)
+    h.rerender({ jobId: null })
+    h.rerender({ jobId: h.result.current.jobsApi.jobs[0].id })
+    await waitFor(allIn(h, 'failed', 1), WAIT)
+    // a colleague retries it from their window and it finishes
+    const theirs: Candidate = { ...failed, status: 'done', error: undefined, summary: '同事的结果', scores: { education: okScore(8), skills: okScore(8), domain_fit: okScore(8), experience: okScore(8), achievements: okScore(8) } }
+    delete theirs.error
+    await backend.storage.saveCandidate(theirs)
+    act(() => h.result.current.cands.retry(failed.id))
+    await new Promise((r) => setTimeout(r, 80))
+    const stored = await backend.storage.getCandidate(failed.id)
+    expect(stored).toMatchObject({ status: 'done', summary: '同事的结果' })
+    await waitFor(allIn(h, 'done', 1), WAIT) // and this page shows what is stored now
+  })
+
+  test('retry does not bring back a candidate deleted from another window', async () => {
+    const backend = makeBackend()
+    const h = setup(backend)
+    await openNewJob(h)
+    const failed = makeCandidate({ jobId: h.result.current.job!.id, status: 'failed', error: '评分失败：x', resumeText: '含手机号 13800000000' })
+    await backend.storage.saveCandidate(failed)
+    h.rerender({ jobId: null })
+    h.rerender({ jobId: h.result.current.jobsApi.jobs[0].id })
+    await waitFor(allIn(h, 'failed', 1), WAIT)
+    await backend.storage.deleteCandidate(failed.id) // the colleague's window
+    act(() => h.result.current.cands.retry(failed.id))
+    await new Promise((r) => setTimeout(r, 80))
+    expect(await backend.storage.getCandidate(failed.id)).toBeNull()
+    await waitFor(() => expect(h.result.current.cands.ranked).toHaveLength(0), WAIT) // gone from this page too
+  })
+
   test('retry does nothing for a candidate that has not failed', async () => {
     const { llm, calls } = recordingLlm()
     const h = setup(makeBackend(llm))

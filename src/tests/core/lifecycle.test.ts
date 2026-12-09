@@ -1,5 +1,8 @@
-import { hasScoringWork, needsScoring, updateDimensions, updateJd } from '../../core/lifecycle'
+import 'fake-indexeddb/auto'
+import { hasScoringWork, needsScoring, reopenFailed, updateDimensions, updateJd } from '../../core/lifecycle'
+import type { Candidate } from '../../core/types'
 import { dimsEnabled, makeCandidate, makeJob, okScore } from '../helpers/factories'
+import { makeBackend } from '../helpers/backend'
 
 const LEASE = 300_000
 const NOW = 10_000_000
@@ -143,5 +146,74 @@ describe('hasScoringWork', () => {
   test('parsing and failed are never work for the queue', () => {
     expect(hasScoringWork(makeCandidate({ status: 'parsing' }), job)).toBe(false)
     expect(hasScoringWork(makeCandidate({ status: 'failed' }), job)).toBe(false)
+  })
+})
+
+describe('reopenFailed', () => {
+  const NOW = 90_000_000
+  const LEASE = 300_000
+
+  async function setupFailed(over: Partial<Candidate> = {}) {
+    const backend = makeBackend()
+    const c = makeCandidate({ status: 'failed', error: '评分失败：x', ...over })
+    await backend.storage.saveCandidate(c)
+    return { storage: backend.storage, c }
+  }
+
+  test('a failed candidate becomes scoring with no lease left, ready for the queue', async () => {
+    const { storage, c } = await setupFailed()
+    const r = await reopenFailed(storage, c.id, 'alice', LEASE, () => NOW)
+    expect(r.kind).toBe('queued')
+    const stored = await storage.getCandidate(c.id)
+    expect(stored).toMatchObject({ status: 'scoring' })
+    expect(stored?.scoringBy).toBeUndefined()
+    expect(stored?.scoringStartedAt).toBeUndefined()
+  })
+
+  test('a candidate a colleague has finished meanwhile is left as it is, and handed back', async () => {
+    const { storage, c } = await setupFailed()
+    await storage.saveCandidate({ ...c, status: 'done', summary: '同事的结果', error: undefined })
+    const r = await reopenFailed(storage, c.id, 'alice', LEASE, () => NOW)
+    expect(r).toMatchObject({ kind: 'unchanged', candidate: { status: 'done', summary: '同事的结果' } })
+    const stored = await storage.getCandidate(c.id)
+    expect(stored).toMatchObject({ status: 'done', summary: '同事的结果' })
+    expect(stored?.scoringBy).toBeUndefined() // the lease taken for the check is given back
+  })
+
+  test('a candidate deleted meanwhile is not brought back', async () => {
+    const { storage, c } = await setupFailed()
+    await storage.deleteCandidate(c.id)
+    const r = await reopenFailed(storage, c.id, 'alice', LEASE, () => NOW)
+    expect(r).toEqual({ kind: 'unchanged', candidate: null })
+    expect(await storage.getCandidate(c.id)).toBeNull()
+  })
+
+  test('a candidate a colleague is scoring right now (live lease) is not touched', async () => {
+    const { storage, c } = await setupFailed()
+    await storage.saveCandidate({ ...c, status: 'scoring', scoringBy: 'bob', scoringStartedAt: NOW - 1000 })
+    const r = await reopenFailed(storage, c.id, 'alice', LEASE, () => NOW)
+    expect(r).toMatchObject({ kind: 'unchanged', candidate: { status: 'scoring', scoringBy: 'bob' } })
+    expect(await storage.getCandidate(c.id)).toMatchObject({ status: 'scoring', scoringBy: 'bob', scoringStartedAt: NOW - 1000 })
+  })
+
+  test('a candidate deleted between the claim and the write is not brought back', async () => {
+    const { storage, c } = await setupFailed({ resumeText: '含手机号 13800000000' })
+    const realGet = storage.getCandidate.bind(storage)
+    storage.getCandidate = async (id) => {
+      const found = await realGet(id)
+      await storage.deleteCandidate(id) // the colleague's delete lands right after I read it
+      return found
+    }
+    const r = await reopenFailed(storage, c.id, 'alice', LEASE, () => NOW)
+    expect(r.kind).toBe('unchanged')
+    expect(await realGet(c.id)).toBeNull()
+  })
+
+  test('a storage error is thrown to the caller', async () => {
+    const { storage, c } = await setupFailed()
+    storage.claimCandidate = async () => {
+      throw new Error('db down')
+    }
+    await expect(reopenFailed(storage, c.id, 'alice', LEASE, () => NOW)).rejects.toThrow('db down')
   })
 })

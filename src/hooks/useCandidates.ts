@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { AppUser } from '../adapters/types'
 import { IngestError, ingestFiles } from '../core/ingest'
-import { needsScoring } from '../core/lifecycle'
+import { needsScoring, reopenFailed } from '../core/lifecycle'
 import { createScoringQueue, DEFAULT_LEASE_MS, type ScoringQueue } from '../core/queue'
 import { rankCandidates, type RankedCandidate } from '../core/rank'
 import type { Candidate, Job } from '../core/types'
@@ -231,11 +231,14 @@ export function useCandidates(job: Job | null, user: AppUser): CandidatesState {
       const s = session.current
       const c = rowsRef.current.find((r) => r.id === id)
       if (!s || !c || c.status !== 'failed') return
-      const next: Candidate = { ...c, status: 'scoring' }
-      upsert(next)
-      storage.saveCandidate(next).then(
-        () => {
-          if (session.current === s) enqueue([id])
+      upsert({ ...c, status: 'scoring' })
+      reopenFailed(storage, id, userId, DEFAULT_LEASE_MS).then(
+        (result) => {
+          if (session.current !== s) return
+          if (result.kind === 'queued') enqueue([id])
+          // Not ours to retry: show what the store holds (a colleague's result, or nothing if it was deleted).
+          else if (result.candidate) upsert(result.candidate)
+          else commit(rowsRef.current.filter((r) => r.id !== id))
         },
         (e: unknown) => {
           if (session.current !== s) return
@@ -244,7 +247,7 @@ export function useCandidates(job: Job | null, user: AppUser): CandidatesState {
         },
       )
     },
-    [storage, upsert, enqueue],
+    [storage, userId, upsert, commit, enqueue],
   )
 
   const remove = useCallback(
