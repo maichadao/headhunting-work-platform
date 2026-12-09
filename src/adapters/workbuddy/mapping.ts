@@ -1,0 +1,95 @@
+import type { Candidate, DimensionScore, DimensionSetting, Job, StoredStatus } from '../../core/types'
+import type { DimensionKey } from '../../core/types'
+
+// Database rows use snake_case. This file is the only place the two spellings meet.
+
+export interface JobRow {
+  id: string
+  title: string
+  jd: string
+  jd_version: number
+  dimensions: DimensionSetting[]
+  created_at: number
+  updated_at: number
+}
+
+export interface CandidateRow {
+  id: string
+  job_id: string
+  name: string
+  file_name: string
+  resume_path: string
+  resume_text: string
+  status: StoredStatus
+  scored_jd_version: number
+  scoring_by: string | null
+  scoring_started_at: number | null
+  scores: Partial<Record<DimensionKey, DimensionScore>>
+  summary: string
+  error: string | null
+  created_at: number
+}
+
+export function jobToRow(job: Job): JobRow {
+  return {
+    id: job.id,
+    title: job.title,
+    jd: job.jd,
+    jd_version: job.jdVersion,
+    dimensions: job.dimensions,
+    created_at: job.createdAt,
+    updated_at: job.updatedAt,
+  }
+}
+
+export function rowToJob(row: JobRow): Job {
+  return {
+    id: row.id,
+    title: row.title,
+    jd: row.jd,
+    jdVersion: row.jd_version,
+    dimensions: row.dimensions,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  }
+}
+
+/** A missing lease or error is written as null, so saving a candidate also clears them in the row. */
+export function candidateToRow(c: Candidate): CandidateRow {
+  return {
+    id: c.id,
+    job_id: c.jobId,
+    name: c.name,
+    file_name: c.fileName,
+    resume_path: c.resumePath,
+    resume_text: c.resumeText,
+    status: c.status,
+    scored_jd_version: c.scoredJdVersion,
+    scoring_by: c.scoringBy ?? null,
+    scoring_started_at: c.scoringStartedAt ?? null,
+    scores: c.scores,
+    summary: c.summary,
+    error: c.error ?? null,
+    created_at: c.createdAt,
+  }
+}
+
+export function rowToCandidate(row: CandidateRow): Candidate {
+  const candidate: Candidate = {
+    id: row.id,
+    jobId: row.job_id,
+    name: row.name,
+    fileName: row.file_name,
+    resumePath: row.resume_path,
+    resumeText: row.resume_text,
+    status: row.status,
+    scoredJdVersion: row.scored_jd_version,
+    scores: row.scores,
+    summary: row.summary,
+    createdAt: row.created_at,
+  }
+  if (row.scoring_by !== null) candidate.scoringBy = row.scoring_by
+  if (row.scoring_started_at !== null) candidate.scoringStartedAt = row.scoring_started_at
+  if (row.error !== null) candidate.error = row.error
+  return candidate
+}
