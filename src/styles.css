@@ -125,6 +125,18 @@ textarea:focus, .new-job-form input:focus { outline: 2px solid var(--brand-soft)
 .drawer .legend { padding: 8px 16px; background: var(--bg); font-size: 12px; color: var(--muted); }
 mark { background: #c7f0d4; border-radius: 3px; padding: 0 1px; }
 
+/* Login gate and the signed-in user's corner */
+.gate { max-width: 420px; margin: 18vh auto 0; padding: 28px 24px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; text-align: center; }
+.gate h1 { margin: 0 0 8px; font-size: 20px; }
+.gate p { margin: 0 0 16px; color: var(--muted); }
+.gate p[role="alert"] { color: var(--bad); }
+.gate-actions { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+.shell { min-height: 100vh; display: flex; flex-direction: column; }
+.shell > .app { min-height: 0; flex: 1; }
+.topbar { display: flex; justify-content: flex-end; align-items: center; gap: 12px; padding: 6px 12px; background: var(--panel); border-bottom: 1px solid var(--line); }
+.topbar .err-text { margin: 0; }
+.userbar { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
+
 @media (max-width: 768px) {
   .app { grid-template-columns: 1fr; }
   .sidebar { border-right: 0; border-bottom: 1px solid var(--line); }
