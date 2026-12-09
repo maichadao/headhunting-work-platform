@@ -32,6 +32,10 @@ export function ResumeDrawer({ candidate, onClose }: ResumeDrawerProps) {
     let alive = true
     let made: string | undefined
     setDownload({})
+    if (candidate.resumePath === '') {
+      setDownload({ error: '没有保存原件（上传时文件过大或保存失败）' })
+      return
+    }
     storage.resumeUrl(candidate.resumePath).then(
       (url) => {
         if (!alive) {

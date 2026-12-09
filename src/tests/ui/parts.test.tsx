@@ -239,6 +239,23 @@ describe('ResumeDrawer', () => {
     expect((await screen.findByText(/原件不可用/)).textContent).toContain('找不到简历文件')
   })
 
+  test('a candidate whose original was never stored says so without asking the storage for a file', async () => {
+    const backend = makeBackend()
+    let asked = 0
+    const real = backend.storage.resumeUrl.bind(backend.storage)
+    backend.storage.resumeUrl = async (path) => {
+      asked++
+      return real(path)
+    }
+    render(
+      <BackendProvider backend={backend}>
+        <ResumeDrawer candidate={makeCandidate({ resumeText: 'x', resumePath: '' })} onClose={() => {}} />
+      </BackendProvider>,
+    )
+    expect((await screen.findByText(/原件不可用/)).textContent).toContain('没有保存原件')
+    expect(asked).toBe(0)
+  })
+
   test('a resume with no extracted text says so', async () => {
     await open({ resumeText: '', scores: {} })
     expect(screen.getByText(/没有提取到文字/)).toBeTruthy()

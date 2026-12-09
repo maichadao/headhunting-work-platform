@@ -125,6 +125,22 @@ describe('login callback', () => {
     await expect(createWorkBuddyAuth(cloud, fakePage('?code=a&state=b')).currentUser()).rejects.toThrow(/登录失败.*network/)
   })
 
+  test('a callback that only carries ?error= (the user pressed "deny") is handed to the SDK and its reason shown', async () => {
+    const { cloud, order } = fakeCloud({ callbackError: 'oauth provider rejected the request: access_denied' })
+    const page = fakePage('?error=access_denied&error_description=user%20denied&keep=1')
+    const auth = createWorkBuddyAuth(cloud, page)
+    await expect(auth.currentUser()).rejects.toThrow('access_denied')
+    expect(order).toEqual(['callback'])
+    expect(page.history.replaceState).toHaveBeenCalledWith(null, '', '/?keep=1')
+  })
+
+  test('?error and ?error_description are removed from the URL like code and state', async () => {
+    const { cloud } = fakeCloud()
+    const page = fakePage('?code=c&state=s&provider=workbuddy&error=x&error_description=y&sharecode=7', '/app', '#top')
+    await createWorkBuddyAuth(cloud, page).currentUser()
+    expect(page.history.replaceState).toHaveBeenCalledWith(null, '', '/app?sharecode=7#top')
+  })
+
   test('signing in again clears an earlier callback failure', async () => {
     const { cloud } = fakeCloud({ callbackError: 'access_denied' })
     const auth = createWorkBuddyAuth(cloud, fakePage('?code=a&state=b'))

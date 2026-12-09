@@ -30,7 +30,11 @@ const PARTS = parsePrompt(raw)
 // The JD and the resume are untrusted text placed between tags. Neutralise any tag they contain
 // so they cannot close their own block and pose as instructions.
 function escapeTags(text: string): string {
-  return text.replace(/<\s*(\/?)\s*(resume|jd)\s*>/gi, (_m, slash: string, name: string) => `&lt;${slash}${name.toLowerCase()}&gt;`)
+  // A tag name followed by attributes (`</resume x="1">`) is neutralised too; `<resumeX>` is another tag and stays.
+  return text.replace(
+    /<\s*(\/?)\s*(resume|jd)(?![\w-])([^<>]*)>/gi,
+    (_m, slash: string, name: string, rest: string) => `&lt;${slash}${name.toLowerCase()}${rest.trim() === '' ? '' : rest.replace(/\s+$/, '')}&gt;`,
+  )
 }
 
 function dimensionLines(keys: DimensionKey[]): string {

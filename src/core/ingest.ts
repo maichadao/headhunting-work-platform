@@ -79,15 +79,19 @@ export async function ingestFiles(
 async function ingestOne(file: File, job: Job, backend: Backend, userId: string, createdAt: number): Promise<Candidate> {
   const { storage } = backend
   const id = newId()
-  const resumePath = storage.resumePath(userId, job.id, id, file.name)
+  // Empty until the file is really stored: a path to a file that does not exist would make deleting
+  // the candidate depend on how the storage answers a missing file.
+  let resumePath = ''
   let resumeText = ''
   let error: string | undefined
 
   // Keep the original even when its text cannot be read, so a person can still open it.
   // A file over the limit is not read or uploaded at all.
   if (file.size <= MAX_FILE_BYTES) {
+    const path = storage.resumePath(userId, job.id, id, file.name)
     try {
-      await storage.uploadResume(resumePath, file)
+      await storage.uploadResume(path, file)
+      resumePath = path
     } catch (uploadError) {
       error = `简历文件保存失败：${errorText(uploadError)}`
     }

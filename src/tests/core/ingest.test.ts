@@ -118,6 +118,7 @@ describe('ingestFiles', () => {
     const { created } = await ingestFiles([huge], makeJob(), backend, 'alice')
     expect(created[0]).toMatchObject({ status: 'failed', error: PARSE_ERROR_TEXT.too_large })
     expect(read).toBe(false)
+    expect(created[0].resumePath).toBe('') // nothing was stored, so there is no path to delete later
     await expect(backend.storage.resumeUrl(created[0].resumePath)).rejects.toThrow()
   })
 
@@ -198,5 +199,25 @@ describe('ingestFiles when saving a candidate fails part way', () => {
     expect(error.skipped).toEqual([{ fileName: 'same.pdf', reason: 'duplicate' }])
     expect(error.created).toEqual([])
     backend.storage.saveCandidate = real
+  })
+})
+
+describe('ingestFiles: a file that was never stored has no path', () => {
+  test('an upload error leaves resumePath empty, so deleting the candidate never asks the storage to remove a missing file', async () => {
+    const backend = makeBackend()
+    backend.storage.uploadResume = async () => {
+      throw new Error('quota exceeded')
+    }
+    const { created } = await ingestFiles([fixtureFile('sample.pdf')], makeJob(), backend, 'alice')
+    expect(created[0]).toMatchObject({ status: 'failed', resumePath: '' })
+    expect(created[0].error).toContain('quota exceeded')
+  })
+
+  test('a stored file keeps its path, even when its text could not be read', async () => {
+    const backend = makeBackend()
+    const { created } = await ingestFiles([fixtureFile('scanned.pdf')], makeJob(), backend, 'alice')
+    expect(created[0].status).toBe('failed')
+    expect(created[0].resumePath).not.toBe('')
+    expect(await backend.storage.resumeUrl(created[0].resumePath)).toMatch(/^blob:/)
   })
 })

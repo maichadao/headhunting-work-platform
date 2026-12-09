@@ -8,7 +8,8 @@ export interface Page {
 }
 
 // The relay puts these on the landing URL. Anything else in the query (a share code, say) is kept.
-const CALLBACK_PARAMS = ['code', 'state', 'provider']
+// `error` and `error_description` come back when the user refuses on the authorisation page.
+const CALLBACK_PARAMS = ['code', 'state', 'provider', 'error', 'error_description']
 
 function toAppUser(user: CloudUserLike): AppUser {
   const email = user.email ?? ''
@@ -37,7 +38,7 @@ export function createWorkBuddyAuth(cloud: AuthCloud & DatabaseCloud, page: Page
   // clean the URL. Done once, and everything that reads the session waits for it.
   const ready: Promise<void> = (async () => {
     const params = new URLSearchParams(page.location.search)
-    if (!params.has('code') && !params.has('state')) return
+    if (!params.has('code') && !params.has('state') && !params.has('error')) return
     try {
       const { error } = await cloud.auth.handleWorkBuddyCallback(page.location.search)
       if (error) callbackError = error.message
