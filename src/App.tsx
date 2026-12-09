@@ -1,3 +1,108 @@
-export default function App() {
-  return <h1>简历智能筛选</h1>
+import { useState } from 'react'
+import type { AppUser, Backend } from './adapters/types'
+import { AuthGate } from './components/AuthGate'
+import { DimensionPanel } from './components/DimensionPanel'
+import { JobEditor } from './components/JobEditor'
+import { JobList } from './components/JobList'
+import { Leaderboard } from './components/Leaderboard'
+import { ResumeDrawer } from './components/ResumeDrawer'
+import { UploadZone } from './components/UploadZone'
+import { BackendProvider, errorMessage } from './hooks/useBackend'
+import { useCandidates } from './hooks/useCandidates'
+import { useJobs } from './hooks/useJobs'
+
+function Workspace({ user }: { user: AppUser }) {
+  const jobsApi = useJobs()
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [drawerId, setDrawerId] = useState<string | null>(null)
+  const [problem, setProblem] = useState<string | null>(null)
+
+  const job = jobsApi.jobs.find((j) => j.id === selectedId) ?? jobsApi.jobs[0] ?? null
+  const cands = useCandidates(job, user)
+  const drawerCandidate = cands.ranked.find((r) => r.candidate.id === drawerId)?.candidate ?? null
+  const staleCount = cands.ranked.filter((r) => r.status === 'stale').length
+
+  function attempt(what: string, work: Promise<unknown>): void {
+    work.then(
+      () => setProblem(null),
+      (e: unknown) => setProblem(`${what}失败：${errorMessage(e)}`),
+    )
+  }
+
+  function select(id: string): void {
+    setSelectedId(id)
+    setDrawerId(null)
+    setProblem(null)
+  }
+
+  const shownProblem = problem ?? jobsApi.error ?? cands.error
+
+  return (
+    <div className="app">
+      <JobList
+        jobs={jobsApi.jobs}
+        selectedId={job?.id ?? null}
+        selectedCount={cands.ranked.length}
+        onSelect={select}
+        onCreate={async (title) => select((await jobsApi.createJob(title)).id)}
+      />
+      <main className="main">
+        <h1 className="title">简历智能筛选</h1>
+        {shownProblem && (
+          <p role="alert" className="banner bad">
+            {shownProblem}
+          </p>
+        )}
+        {jobsApi.loading ? (
+          <p role="status">正在加载岗位…</p>
+        ) : !job ? (
+          <div className="panel">还没有岗位。点左侧“新建岗位”，填入岗位 JD，再上传简历。</div>
+        ) : (
+          <>
+            <JobEditor
+              key={job.id}
+              job={job}
+              staleCount={staleCount}
+              onSaveJd={(jd) => jobsApi.saveJd(job, jd)}
+              onRescore={cands.rescoreAll}
+            />
+            <DimensionPanel settings={job.dimensions} onChange={(dims) => attempt('保存维度设置', jobsApi.saveDimensions(job, dims))} />
+            <UploadZone
+              onFiles={cands.upload}
+              progress={cands.progress}
+              disabledReason={job.jd.trim() === '' ? '请先填写并保存岗位 JD，再上传简历' : undefined}
+            />
+            <div className="board-head">
+              <h3>排行榜（按综合分降序）</h3>
+              <small>共 {cands.ranked.length} 位 · 调整权重即时重排，不会重新调用大模型</small>
+            </div>
+            {cands.loading ? (
+              <p role="status">正在加载候选人…</p>
+            ) : (
+              <Leaderboard
+                ranked={cands.ranked}
+                job={job}
+                highlightIds={cands.highlightIds}
+                onRetry={cands.retry}
+                onRemove={(id, name) => {
+                  if (window.confirm(`删除“${name}”？简历文件也会一并删除，不能恢复。`)) attempt('删除候选人', cands.remove(id))
+                }}
+                onOpenResume={setDrawerId}
+              />
+            )}
+          </>
+        )}
+      </main>
+      {drawerCandidate && <ResumeDrawer key={drawerCandidate.id} candidate={drawerCandidate} onClose={() => setDrawerId(null)} />}
+    </div>
+  )
+}
+
+/** `backend` is for tests; the app itself loads the one named by VITE_BACKEND. */
+export default function App({ backend }: { backend?: Backend }) {
+  return (
+    <BackendProvider backend={backend}>
+      <AuthGate>{(user) => <Workspace user={user} />}</AuthGate>
+    </BackendProvider>
+  )
 }

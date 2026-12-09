@@ -73,3 +73,13 @@ export async function until(condition: () => boolean, timeoutMs = 3000): Promise
 export function fixtureFile(fixture: string, as: string = fixture): File {
   return new File([readFileSync(join(__dirname, '../fixtures', fixture))], as)
 }
+
+/**
+ * Under jsdom a stored File is structured-cloned by fake-indexeddb into a plain object, which
+ * URL.createObjectURL rejects. A real browser keeps the Blob, so this stub only exists for jsdom
+ * tests; the real download link is covered by the end-to-end test (Task 13).
+ */
+export function withStubbedResumeUrl(backend: Backend, url = 'blob:http://localhost/stub'): Backend {
+  backend.storage.resumeUrl = async () => url
+  return backend
+}
