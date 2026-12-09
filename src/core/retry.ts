@@ -1,28 +1,8 @@
 import { RateLimitError } from '../adapters/types'
+import { abortError, abortableSleep } from './abort'
 import { ValidationError } from './validate'
 
 const MAX_RATE_LIMIT_WAITS = 5
-
-function abortError(): Error {
-  const error = new Error('aborted')
-  error.name = 'AbortError'
-  return error
-}
-
-function defaultSleep(ms: number, signal?: AbortSignal): Promise<void> {
-  return new Promise((resolve, reject) => {
-    if (signal?.aborted) return reject(abortError())
-    const onAbort = () => {
-      clearTimeout(timer)
-      reject(abortError())
-    }
-    const timer = setTimeout(() => {
-      signal?.removeEventListener('abort', onAbort)
-      resolve()
-    }, ms)
-    signal?.addEventListener('abort', onAbort, { once: true })
-  })
-}
 
 /**
  * Run `fn`, retrying a ValidationError up to `retries` more times. A RateLimitError waits for
@@ -33,7 +13,7 @@ export async function withRetry<T>(
   fn: (attempt: number) => Promise<T>,
   opts: { retries: number; sleep?: (ms: number) => Promise<void>; signal?: AbortSignal },
 ): Promise<T> {
-  const sleep = opts.sleep ?? ((ms: number) => defaultSleep(ms, opts.signal))
+  const sleep = opts.sleep ?? ((ms: number) => abortableSleep(ms, opts.signal))
   let attempt = 0
   let validationRetries = 0
   let rateLimitWaits = 0
