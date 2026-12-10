@@ -57,7 +57,7 @@ export async function saveJd(page: Page, jd: string): Promise<void> {
   await openSettings(page)
   await page.getByRole('textbox', { name: '岗位 JD' }).fill(jd)
   await page.getByRole('button', { name: '保存 JD' }).click()
-  await expect(page.getByRole('button', { name: '保存 JD' })).toBeDisabled() // saved: text equals the stored JD
+  await expect(page.getByText('JD 已保存').first()).toBeVisible()
 }
 
 export const cards = (page: Page): Locator => page.getByTestId('candidate-card')

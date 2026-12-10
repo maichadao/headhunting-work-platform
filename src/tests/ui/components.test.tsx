@@ -25,7 +25,7 @@ async function createJob(title = '测试岗位', jd: string | null = JD) {
 async function saveJd(jd: string) {
   fireEvent.change(await screen.findByRole('textbox', { name: '岗位 JD' }), { target: { value: jd } })
   fireEvent.click(screen.getByRole('button', { name: '保存 JD' }))
-  await waitFor(() => expect((screen.getByRole('button', { name: '保存 JD' }) as HTMLButtonElement).disabled).toBe(true), WAIT)
+  await screen.findByText('JD 已保存', undefined, WAIT)
 }
 
 function upload(...files: File[]) {
@@ -238,13 +238,15 @@ describe('JD edits', () => {
     expect(screen.queryAllByText('待重评')).toHaveLength(0)
   })
 
-  test('the save button is disabled while the text equals the saved JD', async () => {
+  test('saving an unchanged JD says so and leaves the version alone', async () => {
     renderApp()
     await createJob('测试岗位', null)
     const save = screen.getByRole('button', { name: '保存 JD' }) as HTMLButtonElement
-    expect(save.disabled).toBe(true)
-    fireEvent.change(screen.getByRole('textbox', { name: '岗位 JD' }), { target: { value: 'x' } })
-    expect(save.disabled).toBe(false)
+    expect(save.disabled).toBe(false) // always clickable: a dead grey button reads as broken
+    expect(screen.getByText('当前文本与已保存的 JD 一致，改动后保存才会生效。')).toBeTruthy()
+    fireEvent.click(save)
+    expect(await screen.findByText('JD 没有改动，无需保存')).toBeTruthy()
+    expect(screen.getByText('JD v1')).toBeTruthy()
   })
 
   test('a failed save shows the error and keeps the text so nothing is lost', async () => {

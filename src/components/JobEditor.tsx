@@ -16,6 +16,12 @@ export function JobEditor({ job, onSaveJd }: JobEditorProps) {
   const dirty = draft !== job.jd
 
   async function save() {
+    // Nothing changed: say so instead of doing a pointless write. A grey button that cannot be
+    // pressed leaves people wondering whether the tool is broken, which is what happened here.
+    if (!dirty) {
+      setMessage({ kind: 'ok', text: 'JD 没有改动，无需保存' })
+      return
+    }
     setBusy(true)
     setMessage(null)
     try {
@@ -34,7 +40,7 @@ export function JobEditor({ job, onSaveJd }: JobEditorProps) {
         <h3>
           岗位：{job.title} <span className="tag">JD v{job.jdVersion}</span>
         </h3>
-        <button type="button" className="btn sm primary" disabled={!dirty || busy} onClick={save}>
+        <button type="button" className="btn sm primary" disabled={busy} onClick={save}>
           保存 JD
         </button>
       </div>
@@ -47,10 +53,12 @@ export function JobEditor({ job, onSaveJd }: JobEditorProps) {
           setMessage(null)
         }}
       />
-      {message && (
+      {message ? (
         <p role={message.kind === 'error' ? 'alert' : 'status'} className={message.kind === 'error' ? 'err-text' : 'hint'}>
           {message.text}
         </p>
+      ) : (
+        !dirty && <p className="hint">当前文本与已保存的 JD 一致，改动后保存才会生效。</p>
       )}
     </section>
   )
