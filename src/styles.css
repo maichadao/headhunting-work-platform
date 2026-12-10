@@ -50,6 +50,23 @@ a { color: var(--brand); }
 .btn.danger:hover:not(:disabled) { border-color: var(--bad); color: var(--bad); }
 .btn:disabled { opacity: .5; }
 .btn.sm { padding: 3px 9px; font-size: 12px; }
+/* Count of people waiting for approval, sitting inside the 成员管理 button. */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 17px;
+  height: 17px;
+  margin-left: 6px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--bad);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  vertical-align: 1px;
+}
 textarea { width: 100%; min-height: 128px; border: 1px solid var(--line); border-radius: 8px; padding: 10px; font: inherit; resize: vertical; background: #fff; color: var(--ink); }
 textarea:focus, .new-job-form input:focus { outline: 2px solid var(--brand-soft); border-color: var(--brand); }
 .hint { margin: 8px 0 0; color: var(--muted); font-size: 13px; }

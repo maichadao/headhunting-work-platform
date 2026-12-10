@@ -11,7 +11,7 @@ import { UploadZone } from './components/UploadZone'
 import { BackendProvider, errorMessage } from './hooks/useBackend'
 import { useCandidates } from './hooks/useCandidates'
 import { useJobs } from './hooks/useJobs'
-import { useIsAdmin } from './hooks/useMembership'
+import { useIsAdmin, useJoinRequests } from './hooks/useMembership'
 
 function Workspace({ user }: { user: AppUser }) {
   const jobsApi = useJobs()
@@ -20,6 +20,10 @@ function Workspace({ user }: { user: AppUser }) {
   const [problem, setProblem] = useState<string | null>(null)
   const isAdmin = useIsAdmin(user)
   const [showMembers, setShowMembers] = useState(false)
+  // One poll for the queue: it feeds both the count on the entry button and the panel itself,
+  // and it only runs for an admin. A stranger asking never leaves the badge empty until 刷新.
+  const joinFeed = useJoinRequests(user, isAdmin)
+  const waiting = joinFeed.requests.length
 
   const job = jobsApi.jobs.find((j) => j.id === selectedId) ?? jobsApi.jobs[0] ?? null
   const cands = useCandidates(job, user)
@@ -56,10 +60,15 @@ function Workspace({ user }: { user: AppUser }) {
           {isAdmin && (
             <button type="button" className="btn sm" aria-expanded={showMembers} onClick={() => setShowMembers((on) => !on)}>
               成员管理
+              {waiting > 0 && (
+                <span className="badge" aria-label={`${waiting} 条待审申请`}>
+                  {waiting}
+                </span>
+              )}
             </button>
           )}
         </div>
-        {isAdmin && showMembers && <MembersPanel user={user} />}
+        {isAdmin && showMembers && <MembersPanel user={user} feed={joinFeed} />}
         {shownProblem && (
           <p role="alert" className="banner bad">
             {shownProblem}

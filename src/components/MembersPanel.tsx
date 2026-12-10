@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import type { AppUser, JoinRequest } from '../adapters/types'
 import { errorMessage, useBackend } from '../hooks/useBackend'
-import { useJoinRequests } from '../hooks/useMembership'
+import { useJoinRequests, type JoinRequests } from '../hooks/useMembership'
 import { CopyableId } from './CopyableId'
 import { formatRequestTime } from './requestTime'
 
@@ -55,11 +55,8 @@ function RequestRow({ request, onDecide }: { request: JoinRequest; onDecide(targ
 }
 
 /** The admin's queue of people asking to join. Renders nothing when the backend has no member workflow. */
-export function MembersPanel({ user }: { user: AppUser }) {
-  const { membership } = useBackend()
-  const { requests, loading, error, reload, decide } = useJoinRequests(user)
-  if (!membership) return null
-
+function Queue({ feed }: { feed: JoinRequests }) {
+  const { requests, loading, error, reload, decide } = feed
   return (
     <section className="panel" aria-label="成员管理">
       <div className="panel-head">
@@ -88,4 +85,19 @@ export function MembersPanel({ user }: { user: AppUser }) {
       )}
     </section>
   )
+}
+
+/** Used when the page did not already hand in a feed: reads and polls on its own. */
+function OwnFeed({ user }: { user: AppUser }) {
+  return <Queue feed={useJoinRequests(user)} />
+}
+
+/**
+ * `feed` lets the page keep one poll for both the badge on the entry button and this list, so a
+ * request arriving while the page sits open still shows up without anyone pressing 刷新.
+ */
+export function MembersPanel({ user, feed }: { user: AppUser; feed?: JoinRequests }) {
+  const { membership } = useBackend()
+  if (!membership) return null
+  return feed ? <Queue feed={feed} /> : <OwnFeed user={user} />
 }
