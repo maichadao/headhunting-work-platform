@@ -76,7 +76,7 @@ function GateArt() {
         </div>
       </div>
       <div className="gate-ruler" />
-      <p className="gate-caption">共享人才库 · 多维评分 · 即刻重排</p>
+      <p className="gate-caption">共享人才库 · 多维评分 · 实时更新</p>
     </aside>
   )
 }
