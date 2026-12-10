@@ -46,7 +46,15 @@ export async function createJob(page: Page, title: string, jd: string): Promise<
   await saveJd(page, jd)
 }
 
+/** The settings bar folds the JD and the weights; a job that already has a JD starts folded. */
+export async function openSettings(page: Page): Promise<void> {
+  const bar = page.getByRole('button', { name: '岗位设置' })
+  if ((await bar.getAttribute('aria-expanded')) === 'false') await bar.click()
+  await expect(page.getByRole('textbox', { name: '岗位 JD' })).toBeVisible()
+}
+
 export async function saveJd(page: Page, jd: string): Promise<void> {
+  await openSettings(page)
   await page.getByRole('textbox', { name: '岗位 JD' }).fill(jd)
   await page.getByRole('button', { name: '保存 JD' }).click()
   await expect(page.getByRole('button', { name: '保存 JD' })).toBeDisabled() // saved: text equals the stored JD

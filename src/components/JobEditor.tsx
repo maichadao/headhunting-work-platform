@@ -4,15 +4,12 @@ import type { Job } from '../core/types'
 
 export interface JobEditorProps {
   job: Job
-  /** Candidates scored against an older JD. */
-  staleCount: number
   /** Save the JD and return the saved job. Rejects if storage fails. */
   onSaveJd(jd: string): Promise<Job>
-  onRescore(): void
 }
 
 /** The JD box. Mount it with `key={job.id}` so each job starts from its own text. */
-export function JobEditor({ job, staleCount, onSaveJd, onRescore }: JobEditorProps) {
+export function JobEditor({ job, onSaveJd }: JobEditorProps) {
   const [draft, setDraft] = useState(job.jd)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null)
@@ -32,39 +29,29 @@ export function JobEditor({ job, staleCount, onSaveJd, onRescore }: JobEditorPro
   }
 
   return (
-    <>
-      <section className="panel" aria-label="岗位 JD">
-        <div className="panel-head">
-          <h3>
-            岗位：{job.title} <span className="tag">JD v{job.jdVersion}</span>
-          </h3>
-          <button type="button" className="btn sm primary" disabled={!dirty || busy} onClick={save}>
-            保存 JD
-          </button>
-        </div>
-        <textarea
-          aria-label="岗位 JD"
-          placeholder="在这里粘贴岗位 JD。大模型会按这份 JD 给每位候选人打分。"
-          value={draft}
-          onChange={(e) => {
-            setDraft(e.target.value)
-            setMessage(null)
-          }}
-        />
-        {message && (
-          <p role={message.kind === 'error' ? 'alert' : 'status'} className={message.kind === 'error' ? 'err-text' : 'hint'}>
-            {message.text}
-          </p>
-        )}
-      </section>
-      {staleCount > 0 && (
-        <div className="banner">
-          <span>JD 已修改，{staleCount} 位候选人待重评</span>
-          <button type="button" className="btn sm primary" onClick={onRescore}>
-            重新评分
-          </button>
-        </div>
+    <section className="panel" aria-label="岗位 JD">
+      <div className="panel-head">
+        <h3>
+          岗位：{job.title} <span className="tag">JD v{job.jdVersion}</span>
+        </h3>
+        <button type="button" className="btn sm primary" disabled={!dirty || busy} onClick={save}>
+          保存 JD
+        </button>
+      </div>
+      <textarea
+        aria-label="岗位 JD"
+        placeholder="在这里粘贴岗位 JD。大模型会按这份 JD 给每位候选人打分。"
+        value={draft}
+        onChange={(e) => {
+          setDraft(e.target.value)
+          setMessage(null)
+        }}
+      />
+      {message && (
+        <p role={message.kind === 'error' ? 'alert' : 'status'} className={message.kind === 'error' ? 'err-text' : 'hint'}>
+          {message.text}
+        </p>
       )}
-    </>
+    </section>
   )
 }

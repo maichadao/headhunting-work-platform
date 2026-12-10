@@ -476,8 +476,10 @@ describe('MembersPanel', () => {
   })
 })
 
-describe('the 成员管理 entry in the app', () => {
-  const button = () => screen.queryByRole('button', { name: '成员管理' })
+describe('the member queue inside the account panel', () => {
+  const account = () => screen.queryByRole('button', { name: /账户/ })
+  const queue = () => screen.queryByRole('region', { name: '成员管理' })
+  const openAccount = async () => fireEvent.click(await screen.findByRole('button', { name: /账户/ }))
   const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 20)) })
 
   function app(membership: Membership | undefined) {
@@ -485,56 +487,62 @@ describe('the 成员管理 entry in the app', () => {
     return render(<App backend={backend} />)
   }
 
-  test('an admin sees the button and it opens and closes the panel without hiding the app', async () => {
+  test('an admin opens the account panel and finds the queue behind it, with the app still there', async () => {
     app(stubMembership({ isAdmin: vi.fn(async () => true) }))
-    fireEvent.click(await screen.findByRole('button', { name: '成员管理' }))
+    await openAccount()
     expect(await screen.findByText('目前没有待审批的申请。')).toBeTruthy()
-    expect(screen.getByRole('heading', { name: '简历智能筛选', level: 1 })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: '简历筛选', level: 1 })).toBeTruthy()
     expect(screen.getByRole('button', { name: '+ 新建岗位' })).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: '成员管理' }))
+    fireEvent.click(screen.getByRole('button', { name: '关闭账户面板' }))
     expect(screen.queryByText('目前没有待审批的申请。')).toBeNull()
+    expect(queue()).toBeNull()
   })
 
-  test('a non-admin sees no entry and nothing is fetched for the queue', async () => {
+  test('a non-admin gets the panel but no queue in it, and nothing is fetched', async () => {
     const membership = stubMembership({ isAdmin: vi.fn(async () => false) })
     app(membership)
-    await screen.findByRole('heading', { name: '简历智能筛选' })
+    await screen.findByRole('heading', { name: '简历筛选' })
+    await openAccount()
     await settle()
     expect(membership.isAdmin).toHaveBeenCalledTimes(1)
-    expect(button()).toBeNull()
+    expect(queue()).toBeNull()
+    expect(screen.queryByText(/待审/)).toBeNull()
     expect(membership.pendingJoinRequests).not.toHaveBeenCalled()
   })
 
-  test('if finding out fails the entry stays hidden', async () => {
+  test('if finding out fails the queue stays out of the panel', async () => {
     const membership = stubMembership({ isAdmin: vi.fn().mockRejectedValue(new Error('down')) })
     app(membership)
-    await screen.findByRole('heading', { name: '简历智能筛选' })
+    await screen.findByRole('heading', { name: '简历筛选' })
+    await openAccount()
     await settle()
-    expect(button()).toBeNull()
+    expect(queue()).toBeNull()
   })
 
-  test('until the answer arrives the entry is hidden, then it appears', async () => {
+  test('until the answer arrives there is no queue, then it appears', async () => {
     let answer: (v: boolean) => void = () => {}
     const isAdmin = vi.fn(() => new Promise<boolean>((resolve) => (answer = resolve)))
     app(stubMembership({ isAdmin }))
-    await screen.findByRole('heading', { name: '简历智能筛选' })
+    await screen.findByRole('heading', { name: '简历筛选' })
     await waitFor(() => expect(isAdmin).toHaveBeenCalled()) // the effect runs after the first paint
-    expect(button()).toBeNull()
+    await openAccount()
+    expect(queue()).toBeNull()
     await act(async () => answer(true))
-    expect(button()).toBeTruthy()
+    expect(await screen.findByRole('region', { name: '成员管理' })).toBeTruthy()
   })
 
-  test('a backend without the member workflow shows no entry and never asks', async () => {
+  test('a backend without the member workflow shows no queue and never asks', async () => {
     app(undefined)
-    await screen.findByRole('heading', { name: '简历智能筛选' })
+    await screen.findByRole('heading', { name: '简历筛选' })
+    await openAccount()
     await settle()
-    expect(button()).toBeNull()
+    expect(queue()).toBeNull()
   })
 
   test('the admin is asked once, not on every render', async () => {
     const membership = stubMembership({ isAdmin: vi.fn(async () => true) })
     app(membership)
-    fireEvent.click(await screen.findByRole('button', { name: '成员管理' }))
+    await openAccount()
     await screen.findByText('目前没有待审批的申请。')
     fireEvent.click(screen.getByRole('button', { name: '+ 新建岗位' }))
     await settle()
@@ -545,7 +553,7 @@ describe('the 成员管理 entry in the app', () => {
     const membership = createLocalMembership()
     await membership.requestJoin(STRANGER, '陌生人')
     app(membership)
-    fireEvent.click(await screen.findByRole('button', { name: '成员管理' }))
+    await openAccount()
     expect(await screen.findByText('陌生人')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: '通过' }))
     expect(await screen.findByText('目前没有待审批的申请。')).toBeTruthy()

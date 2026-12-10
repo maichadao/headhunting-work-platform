@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import type { RankedCandidate } from '../core/rank'
 import type { Job } from '../core/types'
 import { CandidateCard } from './CandidateCard'
+import { Empty } from './Empty'
 
 export interface LeaderboardProps {
   ranked: RankedCandidate[]
@@ -20,7 +21,9 @@ export function Leaderboard({ ranked, job, highlightIds, onRetry, onRemove, onOp
   const [opened, setOpened] = useState<Record<string, boolean>>({})
   const dims = useMemo(() => job.dimensions.filter((d) => d.enabled).map((d) => d.key), [job.dimensions])
 
-  if (ranked.length === 0) return <div className="panel">还没有候选人，先上传简历。</div>
+  if (ranked.length === 0) {
+    return <Empty title="还没有候选人" note="把 PDF 或 DOCX 拖到左侧「人才库」。简历只上传一次，换岗位重新评分即可。" />
+  }
 
   return (
     <div className="board">

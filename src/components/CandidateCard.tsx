@@ -34,6 +34,21 @@ function StatusTags({ row }: { row: RankedCandidate }) {
   }
 }
 
+/**
+ * Five columns of dots, one per dimension, filled in proportion to the score. The row's shape at
+ * a glance without a second chart: where someone is strong and where they are thin.
+ */
+function DimDots({ row, dims }: { row: RankedCandidate; dims: DimensionKey[] }) {
+  return (
+    <span className="dimdots" aria-hidden="true">
+      {dims.map((key) => {
+        const score = row.candidate.scores[key]?.score ?? 0
+        return <i key={key} className={score > 0 ? 'on' : undefined} style={{ opacity: score > 0 ? 0.28 + score * 0.072 : 0.16 }} />
+      })}
+    </span>
+  )
+}
+
 export function CandidateCard({ row, dims, expanded, highlighted, onToggle, onRetry, onRemove, onOpenResume }: CandidateCardProps) {
   const { candidate: c } = row
   const hasScores = row.status === 'done' || row.status === 'stale'
@@ -48,21 +63,28 @@ export function CandidateCard({ row, dims, expanded, highlighted, onToggle, onRe
   return (
     <article className={highlighted ? 'cand hl' : 'cand'} data-testid="candidate-card" data-status={row.status}>
       <div className="cand-head" role="button" tabIndex={0} aria-expanded={expanded} onClick={onToggle} onKeyDown={onKey}>
-        <div className={row.rank === 1 ? 'rank top' : 'rank'} aria-label="名次">
+        <span className={row.rank === 1 ? 'rank top' : 'rank'} aria-label="名次">
           {row.rank ?? '—'}
-        </div>
-        <div>
-          <div className="name">{c.name}</div>
-          <div className="tags">
+        </span>
+        <span className="who">
+          <span className="name" title={c.name}>
+            {c.name}
+          </span>
+          <span className="tags">
             <StatusTags row={row} />
-            <span className="tag">{c.fileName}</span>
-          </div>
-        </div>
-        <div className="total" aria-label="综合分" data-testid="total">
-          {hasScores ? row.total.toFixed(1) : '—'}
-          <small> 分</small>
-        </div>
-        <div className="mini">{hasScores && <RadarChart dims={dims} scores={c.scores} size="mini" />}</div>
+            {c.fileName && <span className="tag file">{c.fileName}</span>}
+          </span>
+        </span>
+        <span className="scorebox">
+          <span className="total" aria-label="综合分" data-testid="total">
+            {hasScores ? row.total.toFixed(1) : '—'}
+            <small> 分</small>
+          </span>
+          <span className="scorebar" aria-hidden="true">
+            <i style={{ width: `${hasScores ? Math.max(0, Math.min(100, row.total)) : 0}%` }} />
+          </span>
+        </span>
+        <DimDots row={row} dims={dims} />
       </div>
 
       {expanded && (

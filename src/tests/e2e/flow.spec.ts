@@ -1,6 +1,6 @@
 import { statSync } from 'node:fs'
 import { expect, test } from '@playwright/test'
-import { board, canvasHasInk, cards, createJob, demoJd, fixture, percents, saveJd, upload, waitAllDone, watch, writes } from './helpers'
+import { board, canvasHasInk, cards, createJob, demoJd, fixture, openSettings, percents, saveJd, upload, waitAllDone, watch, writes } from './helpers'
 
 test('upload, rank, reweight, rescore, duplicate, failure, persistence and the resume drawer', async ({ page }) => {
   const { problems } = await watch(page)
@@ -119,6 +119,7 @@ test('upload, rank, reweight, rescore, duplicate, failure, persistence and the r
   await expect(page.locator('[data-testid=candidate-card][data-status=failed]')).toHaveCount(1)
   await expect(page.locator('[data-testid=candidate-card][data-status=done]')).toHaveCount(2)
   await expect(page.getByRole('button', { name: /高级财务分析师/ })).toHaveAttribute('aria-current', 'true')
+  await openSettings(page)
   await expect(page.getByRole('textbox', { name: '岗位 JD' })).toHaveValue(/熟悉 Power BI 报表开发/)
 
   // 10. 查看原文: the text with the quotes marked, and a download link that serves the original bytes.

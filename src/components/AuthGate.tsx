@@ -10,6 +10,24 @@ type Gate =
   | { kind: 'failed'; stage: 'login' | 'member'; message: string }
   | { kind: 'member'; user: AppUser }
 
+/**
+ * What the app shell may do on behalf of the signed-in person. Handed to `children` instead of
+ * the app reaching for `auth` itself: signing out has to go back through the gate, otherwise the
+ * gate would keep the old user on screen.
+ */
+export interface Session {
+  user: AppUser
+  /** `user.name`, or the email when there is no name: what the top bar shows. */
+  label: string
+  signOut(): void
+  /** A sign-out is running; the control should stay disabled. */
+  busy: boolean
+  /** Why the last sign-out failed, shown next to the control. */
+  error: string | null
+  /** False on the local backend: there is no session to leave. */
+  canSignOut: boolean
+}
+
 const CHECKING: Gate = { kind: 'checking' }
 const SIGNED_OUT: Gate = { kind: 'signedOut' }
 
@@ -87,9 +105,12 @@ const arrow = (
  * state only: the user is signed in AND the member check answered yes. Every other state,
  * including "the check failed", shows a screen instead.
  *
+ * The app owns its own frame (top bar, account panel); the gate only hands it the signed-in
+ * person plus the one action that has to come back through the gate: signing out.
+ *
  * Without login (the local backend) it passes the current user straight through.
  */
-export function AuthGate({ children }: { children: (user: AppUser) => ReactNode }) {
+export function AuthGate({ children }: { children: (user: AppUser, session: Session) => ReactNode }) {
   const { auth, requiresLogin } = useBackend()
   const [gate, setGate] = useState<Gate>(CHECKING)
   const [attempt, setAttempt] = useState(0)
@@ -229,25 +250,17 @@ export function AuthGate({ children }: { children: (user: AppUser) => ReactNode 
   )
 
   switch (gate.kind) {
-    case 'member':
-      return (
-        requiresLogin ? (
-          <div className="shell">
-            <div className="topbar">
-              <div className="userbar">
-                <span>{gate.user.name || gate.user.email}</span>
-                <button type="button" className="btn sm" disabled={busy} onClick={() => void signOut()}>
-                  退出登录
-                </button>
-              </div>
-              {actionProblem && <p role="alert" className="err-text">{actionError}</p>}
-            </div>
-            {children(gate.user)}
-          </div>
-        ) : (
-          children(gate.user)
-        )
-      )
+    case 'member': {
+      const session: Session = {
+        user: gate.user,
+        label: gate.user.name || gate.user.email,
+        signOut: () => void signOut(),
+        busy,
+        error: actionError,
+        canSignOut: requiresLogin,
+      }
+      return <>{children(gate.user, session)}</>
+    }
     case 'checking':
       return (
         <GateShell>

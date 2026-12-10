@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { useEffect } from 'react'
-import { AuthGate } from '../../components/AuthGate'
+import { AuthGate, type Session } from '../../components/AuthGate'
 import { BackendProvider } from '../../hooks/useBackend'
 import type { AppUser, Auth, Backend } from '../../adapters/types'
 import { makeBackend } from '../helpers/backend'
@@ -28,20 +28,37 @@ function stubAuth(initial: AppUser | null, opts: { isMember?: (u: AppUser) => Pr
   return { auth, unsubscribe, emit: (user: AppUser | null) => act(async () => listener?.(user)) }
 }
 
+/**
+ * The gate no longer draws its own frame: it hands the app a session and the app draws the top
+ * bar. This probe is the smallest possible frame — it shows the label and offers the one action,
+ * which is exactly the contract the gate promises.
+ */
 function mount(auth: Auth, requiresLogin = true) {
-  const mounts = { count: 0, unmounts: 0, users: [] as AppUser[] }
-  function Probe({ user }: { user: AppUser }) {
+  const mounts = { count: 0, unmounts: 0, users: [] as AppUser[], sessions: [] as Session[] }
+  function Probe({ user, session }: { user: AppUser; session: Session }) {
     useEffect(() => {
       mounts.count++
       return () => void mounts.unmounts++
     }, [])
     mounts.users.push(user)
-    return <p>应用内容 {user.name}</p>
+    mounts.sessions.push(session)
+    return (
+      <div>
+        <p>应用内容 {user.name}</p>
+        <span>{session.label}</span>
+        {session.error && <p role="alert">{session.error}</p>}
+        {session.canSignOut && (
+          <button type="button" onClick={() => session.signOut()}>
+            退出登录
+          </button>
+        )}
+      </div>
+    )
   }
   const backend: Backend = { ...makeBackend(), auth, requiresLogin }
   const view = render(
     <BackendProvider backend={backend}>
-      <AuthGate>{(user) => <Probe user={user} />}</AuthGate>
+      <AuthGate>{(user, session) => <Probe user={user} session={session} />}</AuthGate>
     </BackendProvider>,
   )
   return { mounts, view }

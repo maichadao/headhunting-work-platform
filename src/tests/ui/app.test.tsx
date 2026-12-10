@@ -6,7 +6,7 @@ import { makeBackend } from '../helpers/backend'
 
 test('a fresh install shows the title and asks for a first job', async () => {
   render(<App backend={makeBackend()} />)
-  expect(await screen.findByRole('heading', { name: '简历智能筛选' })).toBeTruthy()
+  expect(await screen.findByRole('heading', { name: '简历筛选' })).toBeTruthy()
   await waitFor(() => expect(screen.getByText(/还没有岗位/)).toBeTruthy())
   expect(screen.getByRole('button', { name: '+ 新建岗位' })).toBeTruthy()
 })
@@ -53,7 +53,7 @@ describe('the login gate in front of the real app', () => {
     expect(await screen.findByRole('heading', { name: '无权限' })).toBeTruthy()
     await new Promise((r) => setTimeout(r, 30))
     expect(reads).toEqual([])
-    expect(screen.queryByRole('heading', { name: '简历智能筛选', level: 1 })).toBeNull()
+    expect(screen.queryByRole('heading', { name: '简历筛选', level: 1 })).toBeNull()
   })
 
   test('while the member check is still running nothing is read either', async () => {
@@ -63,7 +63,7 @@ describe('the login gate in front of the real app', () => {
     await new Promise((r) => setTimeout(r, 30))
     expect(reads).toEqual([])
     answer(true)
-    expect(await screen.findByRole('heading', { name: '简历智能筛选' })).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: '简历筛选' })).toBeTruthy()
     await waitFor(() => expect(reads).toEqual(['listJobs']))
   })
 

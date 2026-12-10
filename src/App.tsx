@@ -1,27 +1,28 @@
 import { useState } from 'react'
 import type { AppUser, Backend } from './adapters/types'
-import { AuthGate } from './components/AuthGate'
-import { DimensionPanel } from './components/DimensionPanel'
-import { JobEditor } from './components/JobEditor'
+import { AccountPanel } from './components/AccountPanel'
+import { AuthGate, type Session } from './components/AuthGate'
+import { Empty } from './components/Empty'
 import { JobList } from './components/JobList'
+import { JobSettings } from './components/JobSettings'
 import { Leaderboard } from './components/Leaderboard'
-import { MembersPanel } from './components/MembersPanel'
 import { ResumeDrawer } from './components/ResumeDrawer'
+import { TopBar } from './components/TopBar'
 import { UploadZone } from './components/UploadZone'
 import { BackendProvider, errorMessage } from './hooks/useBackend'
 import { useCandidates } from './hooks/useCandidates'
 import { useJobs } from './hooks/useJobs'
 import { useIsAdmin, useJoinRequests } from './hooks/useMembership'
 
-function Workspace({ user }: { user: AppUser }) {
+function Workspace({ user, session }: { user: AppUser; session: Session }) {
   const jobsApi = useJobs()
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [drawerId, setDrawerId] = useState<string | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
+  const [accountOpen, setAccountOpen] = useState(false)
   const isAdmin = useIsAdmin(user)
-  const [showMembers, setShowMembers] = useState(false)
-  // One poll for the queue: it feeds both the count on the entry button and the panel itself,
-  // and it only runs for an admin. A stranger asking never leaves the badge empty until 刷新.
+  // One poll for the queue: it feeds both the red dot on the avatar and the panel itself, and it
+  // only runs for an admin. A stranger asking never sits unseen until someone presses 刷新.
   const joinFeed = useJoinRequests(user, isAdmin)
   const waiting = joinFeed.requests.length
 
@@ -44,84 +45,95 @@ function Workspace({ user }: { user: AppUser }) {
   }
 
   const shownProblem = problem ?? jobsApi.error ?? cands.error
+  const uploadOff = !job ? '先新建一个岗位' : job.jd.trim() === '' ? '请先填写并保存岗位 JD，再上传简历' : undefined
 
   return (
-    <div className="app">
-      <JobList
-        jobs={jobsApi.jobs}
-        selectedId={job?.id ?? null}
-        selectedCount={cands.ranked.length}
-        onSelect={select}
-        onCreate={async (title) => select((await jobsApi.createJob(title)).id)}
-      />
-      <main className="main">
-        <div className="title-row">
-          <h1 className="title">简历智能筛选</h1>
-          {isAdmin && (
-            <button type="button" className="btn sm" aria-expanded={showMembers} onClick={() => setShowMembers((on) => !on)}>
-              成员管理
-              {waiting > 0 && (
-                <span className="badge" aria-label={`${waiting} 条待审申请`}>
-                  {waiting}
-                </span>
-              )}
-            </button>
+    <div className="shell">
+      <TopBar session={session} waiting={isAdmin ? waiting : 0} open={accountOpen} onToggle={() => setAccountOpen((on) => !on)} />
+
+      <div className="app">
+        <aside className="side">
+          <JobList
+            jobs={jobsApi.jobs}
+            selectedId={job?.id ?? null}
+            selectedCount={cands.ranked.length}
+            onSelect={select}
+            onCreate={async (title) => select((await jobsApi.createJob(title)).id)}
+          />
+          <div className="side-up">
+            <UploadZone onFiles={cands.upload} progress={cands.progress} disabledReason={uploadOff} />
+          </div>
+        </aside>
+
+        <main className="main">
+          {shownProblem && (
+            <p role="alert" className="banner bad">
+              {shownProblem}
+            </p>
           )}
-        </div>
-        {isAdmin && showMembers && <MembersPanel user={user} feed={joinFeed} />}
-        {shownProblem && (
-          <p role="alert" className="banner bad">
-            {shownProblem}
-          </p>
-        )}
-        {jobsApi.loading ? (
-          <p role="status">正在加载岗位…</p>
-        ) : !job ? (
-          <div className="panel">还没有岗位。点左侧“新建岗位”，填入岗位 JD，再上传简历。</div>
-        ) : (
-          <>
-            <JobEditor
-              key={job.id}
-              job={job}
-              staleCount={staleCount}
-              onSaveJd={(jd) => jobsApi.saveJd(job, jd)}
-              onRescore={cands.rescoreAll}
-            />
-            <DimensionPanel settings={job.dimensions} onChange={(dims) => attempt('保存维度设置', jobsApi.saveDimensions(job, dims))} />
-            <UploadZone
-              onFiles={cands.upload}
-              progress={cands.progress}
-              disabledReason={job.jd.trim() === '' ? '请先填写并保存岗位 JD，再上传简历' : undefined}
-            />
-            {cands.unscoredCount > 0 && (
-              <p className="hint library-note">
-                人才库有 {cands.libraryCount} 人，其中 {cands.unscoredCount} 人还没在本岗位评分。
-                <button type="button" className="btn sm" onClick={() => attempt('为本岗位评分', cands.addFromLibrary())}>
-                  开始评分
-                </button>
-              </p>
-            )}
-            <div className="board-head">
-              <h3>排行榜（按综合分降序）</h3>
-              <small>共 {cands.ranked.length} 位 · 调整权重即时重排，不会重新调用大模型</small>
-            </div>
-            {cands.loading ? (
-              <p role="status">正在加载候选人…</p>
-            ) : (
-              <Leaderboard
-                ranked={cands.ranked}
+          {jobsApi.loading ? (
+            <p role="status" className="hint">正在加载岗位…</p>
+          ) : !job ? (
+            <Empty title="还没有岗位" note="在左侧新建一个岗位，填入 JD，再把简历拖进人才库。" />
+          ) : (
+            <>
+              <JobSettings
                 job={job}
-                highlightIds={cands.highlightIds}
-                onRetry={cands.retry}
-                onRemove={(id, name) => {
-                  if (window.confirm(`把“${name}”从本岗位移除？简历仍在人才库，其他岗位不受影响。`)) attempt('删除候选人', cands.remove(id))
-                }}
-                onOpenResume={setDrawerId}
+                onSaveJd={(jd) => jobsApi.saveJd(job, jd)}
+                onDimensions={(dims) => attempt('保存维度设置', jobsApi.saveDimensions(job, dims))}
               />
-            )}
-          </>
-        )}
-      </main>
+
+              {staleCount > 0 && (
+                <div className="banner">
+                  <span>
+                    JD 已修改，{staleCount} 位候选人待重评
+                  </span>
+                  <button type="button" className="btn sm amber" onClick={cands.rescoreAll}>
+                    重新评分
+                  </button>
+                </div>
+              )}
+
+              {cands.unscoredCount > 0 && (
+                <div className="lib-note">
+                  <span>
+                    人才库有 {cands.libraryCount} 人，其中 <b>{cands.unscoredCount}</b> 人还没在本岗位评分
+                  </span>
+                  <button type="button" className="btn sm amber" onClick={() => attempt('为本岗位评分', cands.addFromLibrary())}>
+                    开始评分
+                  </button>
+                </div>
+              )}
+
+              <div className="board-head">
+                <h2 className="board-title">排行榜</h2>
+                <p className="board-meta">
+                  共 {cands.ranked.length} 位 · 按综合分降序 · 调整权重即时重排，不重新调用大模型
+                </p>
+              </div>
+
+              {cands.loading ? (
+                <p role="status" className="hint">正在加载候选人…</p>
+              ) : (
+                <Leaderboard
+                  ranked={cands.ranked}
+                  job={job}
+                  highlightIds={cands.highlightIds}
+                  onRetry={cands.retry}
+                  onRemove={(id, name) => {
+                    if (window.confirm(`把“${name}”从本岗位移除？简历仍在人才库，其他岗位不受影响。`)) attempt('删除候选人', cands.remove(id))
+                  }}
+                  onOpenResume={setDrawerId}
+                />
+              )}
+            </>
+          )}
+        </main>
+      </div>
+
+      {accountOpen && (
+        <AccountPanel user={user} session={session} isAdmin={isAdmin} feed={joinFeed} onClose={() => setAccountOpen(false)} />
+      )}
       {drawerCandidate && <ResumeDrawer key={drawerCandidate.id} candidate={drawerCandidate} onClose={() => setDrawerId(null)} />}
     </div>
   )
@@ -131,7 +143,7 @@ function Workspace({ user }: { user: AppUser }) {
 export default function App({ backend }: { backend?: Backend }) {
   return (
     <BackendProvider backend={backend}>
-      <AuthGate>{(user) => <Workspace user={user} />}</AuthGate>
+      <AuthGate>{(user, session) => <Workspace user={user} session={session} />}</AuthGate>
     </BackendProvider>
   )
 }

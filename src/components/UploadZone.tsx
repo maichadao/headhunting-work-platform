@@ -9,6 +9,11 @@ export interface UploadZoneProps {
   disabledReason?: string
 }
 
+/**
+ * Adds resumes to the library, not to a job: one upload serves every job, and re-scoring against
+ * another JD costs nothing but the model call. Sits under the job list, narrow, so the text is
+ * read top-down rather than as a sentence.
+ */
 export function UploadZone({ onFiles, progress, disabledReason }: UploadZoneProps) {
   const input = useRef<HTMLInputElement>(null)
   const [over, setOver] = useState(false)
@@ -62,7 +67,16 @@ export function UploadZone({ onFiles, progress, disabledReason }: UploadZoneProp
         onDragLeave={() => setOver(false)}
         onDrop={dropped}
       >
-        {disabled ? disabledReason : '拖拽 PDF / DOCX 到此处，或点击选择文件（存入人才库）'}
+        {disabled ? (
+          disabledReason
+        ) : (
+          <>
+            <span className="up-kicker">上传到</span>
+            <span className="up-dest">人才库</span>
+            <span className="up-main">拖拽 PDF / DOCX</span>
+            <span className="up-sub">或点击选择文件</span>
+          </>
+        )}
         {busy && (
           <span className="progress" role="status">
             进度 {progress.done}/{progress.total}
