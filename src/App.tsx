@@ -5,17 +5,21 @@ import { DimensionPanel } from './components/DimensionPanel'
 import { JobEditor } from './components/JobEditor'
 import { JobList } from './components/JobList'
 import { Leaderboard } from './components/Leaderboard'
+import { MembersPanel } from './components/MembersPanel'
 import { ResumeDrawer } from './components/ResumeDrawer'
 import { UploadZone } from './components/UploadZone'
 import { BackendProvider, errorMessage } from './hooks/useBackend'
 import { useCandidates } from './hooks/useCandidates'
 import { useJobs } from './hooks/useJobs'
+import { useIsAdmin } from './hooks/useMembership'
 
 function Workspace({ user }: { user: AppUser }) {
   const jobsApi = useJobs()
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [drawerId, setDrawerId] = useState<string | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
+  const isAdmin = useIsAdmin(user)
+  const [showMembers, setShowMembers] = useState(false)
 
   const job = jobsApi.jobs.find((j) => j.id === selectedId) ?? jobsApi.jobs[0] ?? null
   const cands = useCandidates(job, user)
@@ -47,7 +51,15 @@ function Workspace({ user }: { user: AppUser }) {
         onCreate={async (title) => select((await jobsApi.createJob(title)).id)}
       />
       <main className="main">
-        <h1 className="title">简历智能筛选</h1>
+        <div className="title-row">
+          <h1 className="title">简历智能筛选</h1>
+          {isAdmin && (
+            <button type="button" className="btn sm" aria-expanded={showMembers} onClick={() => setShowMembers((on) => !on)}>
+              成员管理
+            </button>
+          )}
+        </div>
+        {isAdmin && showMembers && <MembersPanel user={user} />}
         {shownProblem && (
           <p role="alert" className="banner bad">
             {shownProblem}

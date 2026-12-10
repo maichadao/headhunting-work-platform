@@ -130,7 +130,7 @@ describe('signed in but not a member', () => {
     const { auth } = stubAuth(ALICE, { isMember: () => false })
     mount(auth)
     expect(await screen.findByRole('heading', { name: '无权限' })).toBeTruthy()
-    expect(screen.getByText('账号 alice@x.com 不在成员名单中，请联系管理员')).toBeTruthy()
+    expect(screen.getByText('账号 alice@x.com 不在成员名单中，可以提交加入申请，或直接联系管理员')).toBeTruthy()
     expect(content()).toBeNull()
     expect(auth.isMember).toHaveBeenCalledWith(ALICE)
   })
@@ -146,7 +146,7 @@ describe('signed in but not a member', () => {
   test('an account with no email gets a message that does not print an empty address', async () => {
     const { auth } = stubAuth({ id: 'u3', email: '', name: '' }, { isMember: () => false })
     mount(auth)
-    expect(await screen.findByText(/没有邮箱/)).toBeTruthy()
+    expect(await screen.findByText(/你还不在成员名单中/)).toBeTruthy()
     expect(screen.queryByText(/账号\s+不在/)).toBeNull()
   })
 

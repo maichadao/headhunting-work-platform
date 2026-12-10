@@ -82,25 +82,31 @@ export function createWorkBuddyMembership(cloud: DatabaseCloud): Membership {
       const admin = idOf(user)
       const target = targetUserId.trim()
       if (target === '') throw new Error('缺少要审批的用户标识')
+      const request = await findRequest(target)
+      // Gone means someone else settled it and a stale list is on screen; say so instead of
+      // silently reporting success.
+      if (!request) throw new Error('这条申请已不存在，请刷新列表')
+
+      if (decision === 'approved') {
+        // Write the member row first, then the decision. If the second step fails the request
+        // stays pending and the admin can retry; the other order leaves someone "approved" who
+        // still cannot get in, and no longer appears on the list to be fixed.
+        const already = await cloud.database.from('members').select('user_id').eq('user_id', target).limit(1)
+        if (already.error) throw new Error(`无法确认成员名单：${already.error.message}`)
+        if (rowsOf(already.data).length === 0) {
+          const written: DbResult = await cloud.database
+            .from('members')
+            .upsert({ user_id: target, display_name: request.displayName, is_admin: false })
+          if (written.error) throw new Error(`无法写入成员名单：${written.error.message}`)
+        }
+      }
+
+      // No status filter: a retry after a partial failure has to be able to settle the row.
       const decided: DbResult = await cloud.database
         .from('join_requests')
         .update({ status: decision, decided_at: new Date().toISOString(), decided_by: admin })
         .eq('user_id', target)
-        .eq('status', 'pending')
       if (decided.error) throw new Error(`无法更新加入申请：${decided.error.message}`)
-      if (decision !== 'approved') return
-
-      // Someone already on the list keeps the name and admin flag they have: approving a
-      // request from an existing member must not demote them.
-      const already = await cloud.database.from('members').select('user_id').eq('user_id', target).limit(1)
-      if (already.error) throw new Error(`无法确认成员名单：${already.error.message}`)
-      if (rowsOf(already.data).length > 0) return
-
-      const request = await findRequest(target)
-      const written: DbResult = await cloud.database
-        .from('members')
-        .upsert({ user_id: target, display_name: request?.displayName ?? '', is_admin: false })
-      if (written.error) throw new Error(`无法写入成员名单：${written.error.message}`)
     },
   }
 }

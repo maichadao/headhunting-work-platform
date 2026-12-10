@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { AppUser } from '../adapters/types'
 import { errorMessage, useBackend } from '../hooks/useBackend'
+import { RequestAccess } from './RequestAccess'
 
 type Gate =
   | { kind: 'checking' }
@@ -289,9 +290,10 @@ export function AuthGate({ children }: { children: (user: AppUser) => ReactNode 
           <h1>无权限</h1>
           <p className="gate-lede">
             {gate.user.email
-              ? `账号 ${gate.user.email} 不在成员名单中，请联系管理员`
-              : '当前账号没有邮箱，无法确认是否在成员名单中，请联系管理员'}
+              ? `账号 ${gate.user.email} 不在成员名单中，可以提交加入申请，或直接联系管理员`
+              : '你还不在成员名单中，可以提交加入申请，或直接联系管理员'}
           </p>
+          <RequestAccess user={gate.user} />
           <div className="gate-actions">{logoutButton}</div>
           {actionProblem}
         </GateShell>
