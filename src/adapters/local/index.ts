@@ -1,5 +1,6 @@
 import type { Backend } from '../types'
 import { createLocalAuth } from './auth'
+import { createLocalMembership } from './membership'
 import { createMockLlm } from './mockLlm'
 import { createLocalStorage } from './storage'
 
@@ -18,6 +19,7 @@ export function createLocalBackend(opts: { dbName?: string; llmDelayMs?: number 
     llm: createMockLlm({ delayMs: opts.llmDelayMs ?? envDelay() }),
     storage: createLocalStorage(opts.dbName ?? DEFAULT_DB_NAME),
     auth: createLocalAuth(),
+    membership: createLocalMembership(),
     requiresLogin: false,
   }
 }

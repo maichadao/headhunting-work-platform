@@ -99,8 +99,6 @@ export function createWorkBuddyAuth(cloud: AuthCloud & DatabaseCloud, page: Page
     },
 
     async isMember(user) {
-      // WorkBuddy account login does not expose an email, so membership is keyed by the stable
-      // provider user id (JWT sub). Exact match: no pattern matching.
       // WorkBuddy account login exposes no email. Membership is keyed by the provider user id
       // (JWT sub), stored verbatim in members.user_id. Exact match; the id may contain ':'.
       const id = user.id.trim()

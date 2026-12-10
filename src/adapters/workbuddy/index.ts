@@ -2,6 +2,7 @@ import type { Backend } from '../types'
 import { createWorkBuddyAuth } from './auth'
 import { getCloud } from './client'
 import { createWorkBuddyLlm } from './llm'
+import { createWorkBuddyMembership } from './membership'
 import { createWorkBuddyStorage } from './storage'
 
 /** The backend on WorkBuddy cloud services: login, database, file storage and the platform model. */
@@ -28,6 +29,7 @@ export function createWorkBuddyBackend(): Backend {
     }),
     storage: createWorkBuddyStorage(cloud),
     auth: createWorkBuddyAuth(cloud),
+    membership: createWorkBuddyMembership(cloud),
     requiresLogin: true,
   }
 }

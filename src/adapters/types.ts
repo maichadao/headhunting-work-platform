@@ -51,6 +51,15 @@ export interface AppUser {
   name: string
 }
 
+/** A stranger's request to be added to the member list, waiting for an admin to decide. */
+export interface JoinRequest {
+  userId: string
+  displayName: string
+  status: 'pending' | 'approved' | 'rejected'
+  requestedAt: number
+  decidedAt: number | null
+}
+
 export interface Auth {
   currentUser(): Promise<AppUser | null>
   signIn(): Promise<void>
@@ -60,9 +69,38 @@ export interface Auth {
   onChange(cb: (user: AppUser | null) => void): () => void
 }
 
+/**
+ * Getting onto the member list without the administrator editing the database by hand: a
+ * stranger asks, an admin decides. Separate from Auth because a backend may have login but no
+ * such workflow, and the app then hides the screens instead of breaking.
+ */
+export interface Membership {
+  /**
+   * Whether `user` may approve other people. A failure to find out is `false`: not knowing is
+   * never a yes.
+   */
+  isAdmin(user: AppUser): Promise<boolean>
+  /** `user`'s own request, or null when they never asked. Also answers for existing members. */
+  myJoinRequest(user: AppUser): Promise<JoinRequest | null>
+  /**
+   * Ask to be added. Asking twice returns the existing request instead of writing a second one,
+   * so a double click cannot queue two approvals.
+   */
+  requestJoin(user: AppUser, displayName: string): Promise<JoinRequest>
+  /** Admin only: every request still waiting, oldest first. */
+  pendingJoinRequests(user: AppUser): Promise<JoinRequest[]>
+  /**
+   * Admin only: approve or reject one request. Approval also writes the members row, so the
+   * person is a member on their next page load. Deciding twice is a no-op.
+   */
+  decideJoinRequest(user: AppUser, targetUserId: string, decision: 'approved' | 'rejected'): Promise<void>
+}
+
 export interface Backend {
   llm: LLMClient
   storage: Storage
   auth: Auth
   requiresLogin: boolean
+  /** Absent when this backend has no member-request workflow; the admin screens are then hidden. */
+  membership?: Membership
 }

@@ -1,5 +1,6 @@
 import type { Candidate, DimensionScore, DimensionSetting, Job, StoredStatus } from '../../core/types'
 import type { DimensionKey } from '../../core/types'
+import type { JoinRequest } from '../types'
 
 // Database rows use snake_case. This file is the only place the two spellings meet.
 
@@ -104,4 +105,36 @@ export function rowToCandidate(row: CandidateRow): Candidate {
   if (row.scoring_started_at !== null) candidate.scoringStartedAt = row.scoring_started_at
   if (row.error !== null) candidate.error = row.error
   return candidate
+}
+
+/** Columns of join_requests, spelled once. `requested_at`/`decided_at` are timestamptz. */
+export const JOIN_COLUMNS = 'user_id, display_name, status, requested_at, decided_at'
+
+export interface JoinRow {
+  user_id: string
+  display_name: string
+  status: string
+  requested_at: string
+  decided_at: string | null
+}
+
+function joinStatus(value: string): JoinRequest['status'] {
+  return value === 'approved' || value === 'rejected' ? value : 'pending'
+}
+
+/** Timestamps arrive as ISO strings; the app keeps ms since epoch like everywhere else. */
+function ms(value: string | null): number {
+  if (value === null) return 0
+  const parsed = Date.parse(value)
+  return Number.isNaN(parsed) ? 0 : parsed
+}
+
+export function rowToJoinRequest(row: JoinRow): JoinRequest {
+  return {
+    userId: row.user_id,
+    displayName: row.display_name,
+    status: joinStatus(row.status),
+    requestedAt: ms(row.requested_at),
+    decidedAt: row.decided_at === null ? null : ms(row.decided_at),
+  }
 }

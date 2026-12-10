@@ -31,8 +31,24 @@ create table if not exists candidates (
 
 create index if not exists candidates_job_id_idx on candidates (job_id);
 
+-- WorkBuddy OAuth exposes no email, so the provider user id (JWT sub, written "wb:<uuid>") is
+-- the key. `email` stays for the day a provider does send one; nothing depends on it.
 create table if not exists members (
-  email text primary key
+  user_id      text    primary key,
+  display_name text    not null default '',
+  email        text,
+  is_admin     boolean not null default false
+);
+
+-- Strangers ask to be added; an admin decides. One row per person, so one decision to make.
+create table if not exists join_requests (
+  user_id      text        primary key,
+  display_name text        not null default '',
+  status       text        not null default 'pending'
+               check (status in ('pending', 'approved', 'rejected')),
+  requested_at timestamptz not null default now(),
+  decided_at   timestamptz,
+  decided_by   text               -- the admin's members.user_id
 );
 
 -- ---------------------------------------------------------------------------
@@ -52,4 +68,17 @@ create table if not exists members (
 --      b) save while holding it: update candidates set <all columns but id> where id = ... and
 --         scoring_by = ... and scoring_started_at = ...   (returns the id; zero rows = lease lost or row deleted)
 -- 5. Turn OFF anonymous access to the LLM, otherwise anyone can spend the owner's credits.
+--
+-- 6. members: SELECT only the caller's own row (user_id = auth.uid()); INSERT and UPDATE only
+--    for an admin, so approving a request writes the new member from the app.
+-- 7. join_requests: an admin helper, because a policy on join_requests that reads members would
+--    re-enter members' policies and recurse. security definer reads members as its owner:
+--      create or replace function wb_is_admin() returns boolean
+--      language sql stable security definer set search_path = public, pg_temp as $$
+--        select coalesce((select is_admin from members where user_id = auth.uid()), false)
+--      $$;
+--    Then: SELECT when user_id = auth.uid() or wb_is_admin(); INSERT with check
+--    (user_id = auth.uid() and status = 'pending'), so nobody can apply on someone else's
+--    behalf or skip the queue; UPDATE only for wb_is_admin().
+-- 8. Revoke every grant on join_requests from anon: the table lists everyone who asked.
 -- ---------------------------------------------------------------------------
