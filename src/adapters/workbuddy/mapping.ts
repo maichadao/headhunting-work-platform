@@ -1,4 +1,4 @@
-import type { Candidate, DimensionScore, DimensionSetting, Job, StoredStatus } from '../../core/types'
+import type { Candidate, DimensionScore, DimensionSetting, Job, Resume, StoredStatus } from '../../core/types'
 import type { DimensionKey } from '../../core/types'
 import type { JoinRequest } from '../types'
 
@@ -17,6 +17,7 @@ export interface JobRow {
 export interface CandidateRow {
   id: string
   job_id: string
+  resume_id: string | null
   name: string
   file_name: string
   resume_path: string
@@ -72,6 +73,7 @@ export function candidateToRow(c: Candidate): CandidateRow {
   return {
     id: c.id,
     job_id: c.jobId,
+    resume_id: c.resumeId ?? null,
     name: c.name,
     file_name: c.fileName,
     resume_path: c.resumePath,
@@ -104,7 +106,45 @@ export function rowToCandidate(row: CandidateRow): Candidate {
   if (row.scoring_by !== null) candidate.scoringBy = row.scoring_by
   if (row.scoring_started_at !== null) candidate.scoringStartedAt = row.scoring_started_at
   if (row.error !== null) candidate.error = row.error
+  if (row.resume_id !== null) candidate.resumeId = row.resume_id
   return candidate
+}
+
+export interface ResumeRow {
+  id: string
+  name: string
+  file_name: string
+  file_key: string
+  resume_path: string
+  resume_text: string
+  created_at: number
+  created_by: string
+}
+
+export function resumeToRow(r: Resume): ResumeRow {
+  return {
+    id: r.id,
+    name: r.name,
+    file_name: r.fileName,
+    file_key: r.fileKey,
+    resume_path: r.resumePath,
+    resume_text: r.resumeText,
+    created_at: r.createdAt,
+    created_by: r.createdBy,
+  }
+}
+
+export function rowToResume(row: ResumeRow): Resume {
+  return {
+    id: row.id,
+    name: row.name,
+    fileName: row.file_name,
+    fileKey: row.file_key,
+    resumePath: row.resume_path,
+    resumeText: row.resume_text,
+    createdAt: row.created_at,
+    createdBy: row.created_by,
+  }
 }
 
 /** Columns of join_requests, spelled once. `requested_at`/`decided_at` are timestamptz. */

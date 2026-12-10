@@ -120,47 +120,34 @@ describe('claimCandidate', () => {
 describe('resumePath', () => {
   test('starts with the shared path of the uploader and replaces spaces and slashes in the file name', () => {
     const { cloud } = fakeCloud()
-    const path = createWorkBuddyStorage(cloud).resumePath('u1', 'job1', 'cand1', '林晓雯 简历/最新版.pdf')
-    expect(path).toBe('shared/u1/resumes/job1/cand1-林晓雯_简历_最新版.pdf')
+    const path = createWorkBuddyStorage(cloud).resumePath('u1', 'resume1', '林晓雯 简历/最新版.pdf')
+    expect(path).toBe('shared/u1/resumes/resume1-林晓雯_简历_最新版.pdf')
     expect(path.startsWith('shared/u1/')).toBe(true)
-    expect(path.split('/')).toHaveLength(5)
+    expect(path.split('/')).toHaveLength(4)
   })
 
   test('uses the same rule as the local backend, so one name looks the same in both', async () => {
     const { createLocalStorage } = await import('../../adapters/local/storage')
     const { cloud } = fakeCloud()
     const name = 'a b/c\\d%e..f.pdf'
-    const wb = createWorkBuddyStorage(cloud).resumePath('u', 'j', 'c', name)
-    const local = createLocalStorage(`x-${Math.random()}`).resumePath('u', 'j', 'c', name)
+    const wb = createWorkBuddyStorage(cloud).resumePath('u', 'c', name)
+    const local = createLocalStorage(`x-${Math.random()}`).resumePath('u', 'c', name)
     expect(wb.replace(/^shared\//, '')).toBe(local)
   })
 })
 
 describe('deleteJob', () => {
-  test('removes the files first, then the candidates, then the job', async () => {
-    const { cloud, log, removed } = fakeCloud([ok([{ resume_path: 'shared/u/a.pdf' }, { resume_path: 'shared/u/b.pdf' }]), ok([]), ok([])])
+  test('deletes the scoring rows and leaves every library file alone', async () => {
+    const { cloud, log, removed } = fakeCloud([ok([]), ok([])])
     await createWorkBuddyStorage(cloud).deleteJob('job1')
-    expect(log).toEqual(['db:candidates.select', 'storage.remove', 'db:candidates.delete', 'db:jobs.delete'])
-    expect(removed).toEqual([['shared/u/a.pdf', 'shared/u/b.pdf']])
-  })
-
-  test('a job with no candidates skips the file removal (the SDK rejects an empty list)', async () => {
-    const { cloud, log } = fakeCloud([ok([]), ok([]), ok([])])
-    await createWorkBuddyStorage(cloud).deleteJob('job1')
-    expect(log).toEqual(['db:candidates.select', 'db:candidates.delete', 'db:jobs.delete'])
-  })
-
-  test('if removing files fails nothing is deleted from the database', async () => {
-    const { cloud, log } = fakeCloud([ok([{ resume_path: 'p' }])], { remove: { message: 'denied' } })
-    await expect(createWorkBuddyStorage(cloud).deleteJob('job1')).rejects.toThrow('denied')
-    expect(log).toEqual(['db:candidates.select', 'storage.remove'])
+    expect(log).toEqual(['db:candidates.delete', 'db:jobs.delete'])
+    expect(removed).toEqual([])
   })
 
   test('deletes only rows of that job', async () => {
-    const { cloud, calls } = fakeCloud([ok([]), ok([]), ok([])])
+    const { cloud, calls } = fakeCloud([ok([]), ok([])])
     await createWorkBuddyStorage(cloud).deleteJob('job1')
     expect(calls.map((c) => [c.table, c.op, c.chain.find(([n]) => n === 'eq')])).toEqual([
-      ['candidates', 'select', ['eq', 'job_id', 'job1']],
       ['candidates', 'delete', ['eq', 'job_id', 'job1']],
       ['jobs', 'delete', ['eq', 'id', 'job1']],
     ])
@@ -168,8 +155,15 @@ describe('deleteJob', () => {
 })
 
 describe('deleteCandidate', () => {
-  test('removes the file, then the row', async () => {
-    const { cloud, log, removed } = fakeCloud([ok([{ resume_path: 'shared/u/a.pdf' }]), ok([])])
+  test('a scored row leaves the library file alone', async () => {
+    const { cloud, log, removed } = fakeCloud([ok([{ resume_id: 'r1', resume_path: 'shared/u/a.pdf' }]), ok([])])
+    await createWorkBuddyStorage(cloud).deleteCandidate('c1')
+    expect(log).toEqual(['db:candidates.select', 'db:candidates.delete'])
+    expect(removed).toEqual([])
+  })
+
+  test('a failed row has no library entry, so the file it stored goes with it', async () => {
+    const { cloud, log, removed } = fakeCloud([ok([{ resume_id: null, resume_path: 'shared/u/a.pdf' }]), ok([])])
     await createWorkBuddyStorage(cloud).deleteCandidate('c1')
     expect(log).toEqual(['db:candidates.select', 'storage.remove', 'db:candidates.delete'])
     expect(removed).toEqual([['shared/u/a.pdf']])

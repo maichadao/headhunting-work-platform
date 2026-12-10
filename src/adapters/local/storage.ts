@@ -1,3 +1,4 @@
+import type { Resume } from '../../core/types'
 import type { Storage } from '../types'
 import { openResumeDb, type ResumeDatabase } from './db'
 
@@ -22,13 +23,36 @@ export function createLocalStorage(dbName: string): Storage {
     },
 
     async deleteJob(id) {
-      const tx = (await db()).transaction(['jobs', 'candidates', 'files'], 'readwrite')
+      // The library resumes stay: other jobs may still score them.
+      const tx = (await db()).transaction(['jobs', 'candidates'], 'readwrite')
       const candidates = await tx.objectStore('candidates').index('jobId').getAll(id)
-      for (const c of candidates) {
-        await tx.objectStore('files').delete(c.resumePath)
-        await tx.objectStore('candidates').delete(c.id)
-      }
+      for (const c of candidates) await tx.objectStore('candidates').delete(c.id)
       await tx.objectStore('jobs').delete(id)
+      await tx.done
+    },
+
+    async listResumes() {
+      const all = await (await db()).getAll('resumes')
+      return all.sort((a, b) => a.createdAt - b.createdAt)
+    },
+
+    async getResumeByKey(fileKey) {
+      return (await (await db()).getFromIndex('resumes', 'fileKey', fileKey)) ?? null
+    },
+
+    async saveResume(resume: Resume) {
+      await (await db()).put('resumes', resume)
+    },
+
+    async deleteResume(id) {
+      const tx = (await db()).transaction(['resumes', 'candidates', 'files'], 'readwrite')
+      const resume = await tx.objectStore('resumes').get(id)
+      if (resume) {
+        const rows = await tx.objectStore('candidates').getAll()
+        for (const c of rows) if (c.resumeId === id) await tx.objectStore('candidates').delete(c.id)
+        if (resume.resumePath !== '') await tx.objectStore('files').delete(resume.resumePath)
+        await tx.objectStore('resumes').delete(id)
+      }
       await tx.done
     },
 
@@ -45,10 +69,12 @@ export function createLocalStorage(dbName: string): Storage {
     },
 
     async deleteCandidate(id) {
+      // A row with a resume keeps the library entry and its file: another job may still score it.
+      // A failed row has no library entry, so the file it managed to store goes with it.
       const tx = (await db()).transaction(['candidates', 'files'], 'readwrite')
       const c = await tx.objectStore('candidates').get(id)
       if (c) {
-        await tx.objectStore('files').delete(c.resumePath)
+        if (c.resumeId === undefined && c.resumePath !== '') await tx.objectStore('files').delete(c.resumePath)
         await tx.objectStore('candidates').delete(id)
       }
       await tx.done
@@ -91,8 +117,8 @@ export function createLocalStorage(dbName: string): Storage {
       return URL.createObjectURL(file)
     },
 
-    resumePath(userId, jobId, candidateId, fileName) {
-      return `${userId}/resumes/${jobId}/${candidateId}-${fileName.replace(UNSAFE_FILE_NAME_CHARS, '_')}`
+    resumePath(userId, resumeId, fileName) {
+      return `${userId}/resumes/${resumeId}-${fileName.replace(UNSAFE_FILE_NAME_CHARS, '_')}`
     },
   }
 }

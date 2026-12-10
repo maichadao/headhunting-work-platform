@@ -93,6 +93,14 @@ function Workspace({ user }: { user: AppUser }) {
               progress={cands.progress}
               disabledReason={job.jd.trim() === '' ? '请先填写并保存岗位 JD，再上传简历' : undefined}
             />
+            {cands.unscoredCount > 0 && (
+              <p className="hint library-note">
+                人才库有 {cands.libraryCount} 人，其中 {cands.unscoredCount} 人还没在本岗位评分。
+                <button type="button" className="btn sm" onClick={() => attempt('为本岗位评分', cands.addFromLibrary())}>
+                  开始评分
+                </button>
+              </p>
+            )}
             <div className="board-head">
               <h3>排行榜（按综合分降序）</h3>
               <small>共 {cands.ranked.length} 位 · 调整权重即时重排，不会重新调用大模型</small>
@@ -106,7 +114,7 @@ function Workspace({ user }: { user: AppUser }) {
                 highlightIds={cands.highlightIds}
                 onRetry={cands.retry}
                 onRemove={(id, name) => {
-                  if (window.confirm(`删除“${name}”？简历文件也会一并删除，不能恢复。`)) attempt('删除候选人', cands.remove(id))
+                  if (window.confirm(`把“${name}”从本岗位移除？简历仍在人才库，其他岗位不受影响。`)) attempt('删除候选人', cands.remove(id))
                 }}
                 onOpenResume={setDrawerId}
               />

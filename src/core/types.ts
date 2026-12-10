@@ -45,9 +45,30 @@ export type StoredStatus = 'parsing' | 'scoring' | 'done' | 'failed'
 /** `stale` is never stored: it is derived from jdVersion by displayStatus(). */
 export type DisplayStatus = StoredStatus | 'stale'
 
+/**
+ * One resume in the shared library. A resume belongs to no job: it is uploaded once and every
+ * job may score it. The library is the reason the same file never has to be uploaded twice.
+ */
+export interface Resume {
+  id: string
+  name: string
+  fileName: string
+  /** Normalised file name: the library's duplicate key, so one file is stored once. */
+  fileKey: string
+  resumePath: string
+  resumeText: string
+  createdAt: number
+  createdBy: string
+}
+
 export interface Candidate {
   id: string
   jobId: string
+  /**
+   * The library resume this row scores. Optional only because rows written before the library
+   * existed carry none; every row created from now on has one.
+   */
+  resumeId?: string
   name: string
   fileName: string
   resumePath: string

@@ -62,7 +62,7 @@ export function UploadZone({ onFiles, progress, disabledReason }: UploadZoneProp
         onDragLeave={() => setOver(false)}
         onDrop={dropped}
       >
-        {disabled ? disabledReason : '拖拽 PDF / DOCX 到此处，或点击选择文件'}
+        {disabled ? disabledReason : '拖拽 PDF / DOCX 到此处，或点击选择文件（存入人才库）'}
         {busy && (
           <span className="progress" role="status">
             进度 {progress.done}/{progress.total}

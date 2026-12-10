@@ -12,12 +12,31 @@ create table if not exists jobs (
   updated_at  bigint not null
 );
 
+-- The shared resume library: one row per file, whatever job it was uploaded for. A person is
+-- uploaded once and every job scores them separately, so the same file is never stored twice.
+-- `file_key` is the normalised file name and the library's duplicate check, hence unique.
+create table if not exists resumes (
+  id           text   primary key,
+  name         text   not null default '',
+  file_name    text   not null,
+  file_key     text   not null,
+  resume_path  text   not null default '', -- shared/<uploader id>/resumes/<resume>-<name>
+  resume_text  text   not null default '',
+  created_at   bigint not null,
+  created_by   text   not null default ''
+);
+
+create unique index if not exists resumes_file_key_key on resumes (file_key);
+
+-- One row per (job, resume): the scores of that person for that job. `resume_id` points at the
+-- library row and is null only for rows written before the library existed.
 create table if not exists candidates (
   id                  text primary key,
   job_id              text   not null,
+  resume_id           text,
   name                text   not null,
   file_name           text   not null,
-  resume_path         text   not null,    -- path in file storage: shared/<uploader id>/resumes/<job>/<candidate>-<name>
+  resume_path         text   not null,
   resume_text         text   not null default '',
   status              text   not null,    -- parsing | scoring | done | failed ("stale" is derived in the app, never stored)
   scored_jd_version   int    not null,
@@ -54,8 +73,10 @@ create table if not exists join_requests (
 -- ---------------------------------------------------------------------------
 -- Permissions to configure (not SQL: the syntax depends on the platform).
 --
--- 1. jobs and candidates: a logged-in user may read and write them only when their email is
---    a row of members. Everyone else, and anonymous callers, get nothing.
+-- 1. jobs, candidates and resumes: a logged-in user may read and write them only when their
+--    user id is a row of members. Everyone else, and anonymous callers, get nothing.
+--    resumes is the shared library, so every member reads and writes the whole of it: a file one
+--    colleague uploaded is meant to be scored by the next one.
 -- 2. members: the app may only READ it, and only to look for the caller's own email.
 --    Nobody may write it from the app. Add or remove members as the administrator.
 -- 3. File storage: files are written to shared/<uploader id>/resumes/... . Every member must

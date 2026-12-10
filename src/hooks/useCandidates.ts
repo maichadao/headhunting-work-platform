@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { AppUser } from '../adapters/types'
 import { IngestError, ingestFiles } from '../core/ingest'
+import { addLibraryToJob, missingFromJob } from '../core/library'
 import { needsScoring, reopenFailed } from '../core/lifecycle'
 import { createScoringQueue, DEFAULT_LEASE_MS, type ScoringQueue } from '../core/queue'
 import { rankCandidates, type RankedCandidate } from '../core/rank'
-import type { Candidate, Job } from '../core/types'
+import type { Candidate, Job, Resume } from '../core/types'
 import { errorMessage, useBackend } from './useBackend'
 
 const HIGHLIGHT_MS = 3000
 const NO_CANDIDATES: Candidate[] = []
+const NO_RESUMES: Resume[] = []
 const NO_IDS: ReadonlySet<string> = new Set()
 
 export interface CandidatesState {
@@ -19,6 +21,12 @@ export interface CandidatesState {
   error: string | null
   /** Add resumes. Rejects if the files could not be stored. `skipped` lists names already in the job. */
   upload(files: File[]): Promise<{ skipped: string[] }>
+  /** How many people the shared library holds, whatever job they were uploaded for. */
+  libraryCount: number
+  /** Library people this job has no working row for: scoring them needs no new upload. */
+  unscoredCount: number
+  /** Score everyone in the library this job has not scored yet. Uploads nothing. */
+  addFromLibrary(): Promise<void>
   /** Score again every candidate that waits for it, including those marked 待重评 by a JD edit. */
   rescoreAll(): void
   /** Score a failed candidate again. */
@@ -57,6 +65,7 @@ export function useCandidates(job: Job | null, user: AppUser): CandidatesState {
   const userId = user.id
 
   const [loaded, setLoaded] = useState<{ jobId: string; rows: Candidate[] } | null>(null)
+  const [library, setLibrary] = useState<Resume[]>(NO_RESUMES)
   const [error, setError] = useState<string | null>(null)
   const [progress, setProgress] = useState({ done: 0, total: 0 })
   const [highlightIds, setHighlightIds] = useState<ReadonlySet<string>>(NO_IDS)
@@ -64,6 +73,7 @@ export function useCandidates(job: Job | null, user: AppUser): CandidatesState {
   // Latest values for callbacks that run outside render.
   const jobRef = useRef(job)
   const rowsRef = useRef<Candidate[]>(NO_CANDIDATES)
+  const libraryRef = useRef<Resume[]>(NO_RESUMES)
   const readyJobId = useRef<string | null>(null)
   const session = useRef<Session | null>(null)
   const batch = useRef({ total: new Set<string>(), finished: new Set<string>() })
@@ -80,6 +90,14 @@ export function useCandidates(job: Job | null, user: AppUser): CandidatesState {
     rowsRef.current = rows
     setLoaded({ jobId: s.jobId, rows })
   }, [])
+
+  /** The library is shared by every job, so it is re-read whenever a job's own list changes. */
+  const refreshLibrary = useCallback(async (): Promise<Resume[]> => {
+    const resumes = await storage.listResumes()
+    libraryRef.current = resumes
+    setLibrary(resumes)
+    return resumes
+  }, [storage])
 
   const upsert = useCallback(
     (c: Candidate) => {
@@ -157,10 +175,12 @@ export function useCandidates(job: Job | null, user: AppUser): CandidatesState {
     const mine: Session = { queue, jobId }
     session.current = mine
 
-    storage.listCandidates(jobId).then(
-      (rows) => {
+    Promise.all([storage.listCandidates(jobId), storage.listResumes()]).then(
+      ([rows, resumes]) => {
         if (!alive) return
         readyJobId.current = jobId
+        libraryRef.current = resumes
+        setLibrary(resumes)
         commit(rows) // the effect below then queues what is unfinished
       },
       (e: unknown) => {
@@ -198,6 +218,7 @@ export function useCandidates(job: Job | null, user: AppUser): CandidatesState {
           if (session.current !== s) return
           commit([...rowsRef.current, ...created])
           enqueue(created.filter((c) => c.status === 'scoring').map((c) => c.id))
+          void refreshLibrary().catch(() => undefined)
         }
         try {
           const { created, skipped } = await ingestFiles(files, j, backend, userId)
@@ -216,8 +237,18 @@ export function useCandidates(job: Job | null, user: AppUser): CandidatesState {
       uploads.current = run.catch(() => undefined)
       return run
     },
-    [backend, userId, commit, enqueue],
+    [backend, userId, commit, enqueue, refreshLibrary],
   )
+
+  const addFromLibrary = useCallback(async (): Promise<void> => {
+    const s = session.current
+    const j = jobRef.current
+    if (!s || !j) return
+    const created = await addLibraryToJob(j, libraryRef.current, backend)
+    if (session.current !== s || created.length === 0) return
+    commit([...rowsRef.current, ...created])
+    enqueue(created.map((c) => c.id))
+  }, [backend, commit, enqueue])
 
   const rescoreAll = useCallback(() => {
     const j = jobRef.current
@@ -271,6 +302,9 @@ export function useCandidates(job: Job | null, user: AppUser): CandidatesState {
     loading: jobId !== null && loadedJobId !== jobId,
     error,
     upload,
+    libraryCount: library.length,
+    unscoredCount: job ? missingFromJob(library, rows).length : 0,
+    addFromLibrary,
     rescoreAll,
     retry,
     remove,

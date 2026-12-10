@@ -80,7 +80,7 @@ describe('candidates', () => {
     await expect(storage.resumeUrl(c.resumePath)).rejects.toThrow()
   })
 
-  test('deleteJob also deletes its candidates and their resume files, and leaves other jobs alone', async () => {
+  test('deleteJob removes its scoring rows but keeps the library files, and leaves other jobs alone', async () => {
     const storage = fresh()
     const doomed = makeJob()
     const kept = makeJob()
@@ -96,8 +96,9 @@ describe('candidates', () => {
     await storage.deleteJob(doomed.id)
     expect(await storage.getJob(doomed.id)).toBeNull()
     expect(await storage.listCandidates(doomed.id)).toEqual([])
-    await expect(storage.resumeUrl(gone1.resumePath)).rejects.toThrow()
-    await expect(storage.resumeUrl(gone2.resumePath)).rejects.toThrow()
+    // The resumes belong to the library now, so the files outlive the job that first scored them.
+    expect(await storage.resumeUrl(gone1.resumePath)).toMatch(/^blob:/)
+    expect(await storage.resumeUrl(gone2.resumePath)).toMatch(/^blob:/)
     expect(await storage.getJob(kept.id)).not.toBeNull()
     expect(await storage.listCandidates(kept.id)).toHaveLength(1)
     expect(await storage.resumeUrl(stays.resumePath)).toMatch(/^blob:/)
@@ -183,11 +184,11 @@ describe('resume files', () => {
     await expect(fresh().resumeUrl('u/resumes/j/missing.pdf')).rejects.toThrow()
   })
 
-  test('resumePath includes user, job and candidate and replaces unsafe characters in the file name', () => {
-    const path = fresh().resumePath('u1', 'j1', 'c1', '林 晓雯/简历 (终版).pdf')
-    expect(path.startsWith('u1/resumes/j1/c1-')).toBe(true)
-    expect(path).toBe('u1/resumes/j1/c1-林_晓雯_简历__终版_.pdf')
-    expect(path.slice('u1/resumes/j1/'.length)).not.toContain('/')
+  test('resumePath carries the user and the library resume, and replaces unsafe characters in the file name', () => {
+    const path = fresh().resumePath('u1', 'r1', '林 晓雯/简历 (终版).pdf')
+    expect(path.startsWith('u1/resumes/r1-')).toBe(true)
+    expect(path).toBe('u1/resumes/r1-林_晓雯_简历__终版_.pdf')
+    expect(path.slice('u1/resumes/'.length)).not.toContain('/')
   })
 })
 

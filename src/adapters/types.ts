@@ -1,4 +1,4 @@
-import type { Candidate, Job } from '../core/types'
+import type { Candidate, Job, Resume } from '../core/types'
 
 /** Thrown by an LLMClient when the service asks the caller to slow down. */
 export class RateLimitError extends Error {
@@ -17,13 +17,21 @@ export interface Storage {
   listJobs(): Promise<Job[]>
   getJob(id: string): Promise<Job | null>
   saveJob(job: Job): Promise<void>
-  /** Cascades: also deletes the job's candidates and their resume files. */
+  /** Deletes the job and its scoring rows. The library resumes stay: other jobs may still use them. */
   deleteJob(id: string): Promise<void>
+
+  /** Everyone in the shared resume library, oldest first. */
+  listResumes(): Promise<Resume[]>
+  /** The library entry for a normalised file name, or null. The library's duplicate check. */
+  getResumeByKey(fileKey: string): Promise<Resume | null>
+  saveResume(resume: Resume): Promise<void>
+  /** Deletes the resume, every job's scoring row for it, and the file. */
+  deleteResume(id: string): Promise<void>
 
   listCandidates(jobId: string): Promise<Candidate[]>
   getCandidate(id: string): Promise<Candidate | null>
   saveCandidate(c: Candidate): Promise<void>
-  /** Also deletes the candidate's resume file. */
+  /** Removes one job's scoring row. The library resume and its file stay. */
   deleteCandidate(id: string): Promise<void>
   /**
    * Take the scoring lease: only when no lease exists or the existing one started before
@@ -42,7 +50,8 @@ export interface Storage {
 
   uploadResume(path: string, file: Blob): Promise<void>
   resumeUrl(path: string): Promise<string>
-  resumePath(userId: string, jobId: string, candidateId: string, fileName: string): string
+  /** One file per library resume, so the path carries the resume id and no job. */
+  resumePath(userId: string, resumeId: string, fileName: string): string
 }
 
 export interface AppUser {

@@ -2,7 +2,7 @@ import type { Backend } from '../adapters/types'
 import { newId } from './id'
 import { nameFromFileName } from './names'
 import { MAX_FILE_BYTES, ParseError, parseResume } from './parse'
-import type { Candidate, Job } from './types'
+import type { Candidate, Job, Resume } from './types'
 
 export interface SkippedFile {
   fileName: string
@@ -40,10 +40,14 @@ function errorText(error: unknown): string {
 }
 
 /**
- * Turn uploaded files into candidates of `job` and save them. A readable resume is created as
- * `scoring` and waits for the queue. Anything else (wrong type, too large, no text, damaged) is
- * created as `failed` with the reason, so the user sees it in the list. A file whose name
- * matches a candidate already in the job is skipped, unless that earlier candidate failed.
+ * Turn uploaded files into candidates of `job`, adding anything new to the shared resume library.
+ * A file already in the library is linked to this job instead of being uploaded again, so the
+ * same person is stored once while every job keeps its own scores for them.
+ *
+ * A readable resume is created as `scoring` and waits for the queue. Anything else (wrong type,
+ * too large, no text, damaged) is created as `failed` with the reason, so the user sees it in
+ * the list and may upload it again under the same name. A file this job already scored is
+ * skipped, unless the earlier row failed.
  */
 export async function ingestFiles(
   files: File[],
@@ -57,17 +61,20 @@ export async function ingestFiles(
   const skipped: SkippedFile[] = []
   if (files.length === 0) return { created, skipped }
 
-  // A failed upload may be retried under the same name, so only working candidates block a name.
-  const taken = new Set((await storage.listCandidates(job.id)).filter((c) => c.status !== 'failed').map((c) => nameKey(c.fileName)))
+  const inLibrary = new Map((await storage.listResumes()).map((r) => [r.fileKey, r]))
+  const taken = new Set(
+    (await storage.listCandidates(job.id)).filter((c) => c.status !== 'failed').map((c) => nameKey(c.fileName)),
+  )
 
   for (const [at, file] of files.entries()) {
-    if (taken.has(nameKey(file.name))) {
+    const key = nameKey(file.name)
+    if (taken.has(key)) {
       skipped.push({ fileName: file.name, reason: 'duplicate' })
       continue
     }
     try {
-      const candidate = await ingestOne(file, job, backend, userId, now())
-      if (candidate.status !== 'failed') taken.add(nameKey(file.name))
+      const candidate = await ingestOne(file, job, backend, userId, now(), inLibrary.get(key))
+      if (candidate.status !== 'failed') taken.add(key)
       created.push(candidate)
     } catch (error) {
       throw new IngestError(error, created, skipped, files.slice(at).map((f) => f.name))
@@ -76,19 +83,33 @@ export async function ingestFiles(
   return { created, skipped }
 }
 
-async function ingestOne(file: File, job: Job, backend: Backend, userId: string, createdAt: number): Promise<Candidate> {
+/**
+ * One file into a scoring row. `existing` is the library entry carrying the same file name: it is
+ * reused untouched when it already holds text, and read again only when the earlier attempt could
+ * not parse it. A failed read leaves nothing in the library, so the same name can be retried.
+ */
+async function ingestOne(
+  file: File,
+  job: Job,
+  backend: Backend,
+  userId: string,
+  createdAt: number,
+  existing?: Resume,
+): Promise<Candidate> {
   const { storage } = backend
-  const id = newId()
-  // Empty until the file is really stored: a path to a file that does not exist would make deleting
-  // the candidate depend on how the storage answers a missing file.
-  let resumePath = ''
-  let resumeText = ''
+  const candidateId = newId()
+  const resumeId = existing?.id ?? candidateId
+  // Empty until the file is really stored: a path to a file that does not exist would leave the
+  // library row pointing at nothing.
+  let resumePath = existing?.resumePath ?? ''
+  let resumeText = existing?.resumeText ?? ''
   let error: string | undefined
+  const readable = resumeText !== ''
 
   // Keep the original even when its text cannot be read, so a person can still open it.
   // A file over the limit is not read or uploaded at all.
-  if (file.size <= MAX_FILE_BYTES) {
-    const path = storage.resumePath(userId, job.id, id, file.name)
+  if (!readable && file.size <= MAX_FILE_BYTES) {
+    const path = resumePath || storage.resumePath(userId, resumeId, file.name)
     try {
       await storage.uploadResume(path, file)
       resumePath = path
@@ -97,7 +118,7 @@ async function ingestOne(file: File, job: Job, backend: Backend, userId: string,
     }
   }
 
-  if (error === undefined) {
+  if (error === undefined && !readable) {
     try {
       resumeText = await parseResume(file)
     } catch (parseError) {
@@ -105,19 +126,52 @@ async function ingestOne(file: File, job: Job, backend: Backend, userId: string,
     }
   }
 
+  if (error !== undefined) {
+    // Nothing usable was read, so nothing enters the library: the row stays in this job only and
+    // deleting it also removes the file it managed to store.
+    const failed: Candidate = {
+      id: candidateId,
+      jobId: job.id,
+      name: nameFromFileName(file.name),
+      fileName: file.name,
+      resumePath,
+      resumeText,
+      status: 'failed',
+      scoredJdVersion: job.jdVersion,
+      scores: {},
+      summary: '',
+      createdAt,
+      error,
+    }
+    await storage.saveCandidate(failed)
+    return failed
+  }
+
+  const resume: Resume = {
+    id: resumeId,
+    name: existing?.name ?? nameFromFileName(file.name),
+    fileName: file.name,
+    fileKey: nameKey(file.name),
+    resumePath,
+    resumeText,
+    createdAt: existing?.createdAt ?? createdAt,
+    createdBy: existing?.createdBy || userId,
+  }
+  await storage.saveResume(resume)
+
   const candidate: Candidate = {
-    id,
+    id: candidateId,
     jobId: job.id,
-    name: nameFromFileName(file.name),
+    resumeId,
+    name: resume.name,
     fileName: file.name,
     resumePath,
     resumeText,
-    status: error === undefined ? 'scoring' : 'failed',
+    status: 'scoring',
     scoredJdVersion: job.jdVersion,
     scores: {},
     summary: '',
     createdAt,
-    ...(error === undefined ? {} : { error }),
   }
   await storage.saveCandidate(candidate)
   return candidate

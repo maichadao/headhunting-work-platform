@@ -16,7 +16,7 @@ describe('ingestFiles', () => {
     for (const c of created) {
       expect(c).toMatchObject({ jobId: job.id, status: 'scoring', scoredJdVersion: 3, scores: {}, summary: '', createdAt: NOW })
       expect(c.resumeText.length).toBeGreaterThan(50)
-      expect(c.resumePath).toBe(backend.storage.resumePath('alice', job.id, c.id, c.fileName))
+      expect(c.resumePath).toBe(backend.storage.resumePath('alice', c.resumeId ?? c.id, c.fileName))
       expect(await backend.storage.resumeUrl(c.resumePath)).toMatch(/^blob:/)
       expect(await backend.storage.getCandidate(c.id)).toEqual(c)
     }

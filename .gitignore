@@ -22,3 +22,4 @@ src/playwright-report/
 # Local publish handle and WorkBuddy workspace state
 .wbapp_*.genie
 .workbuddy/
+.obsidian/

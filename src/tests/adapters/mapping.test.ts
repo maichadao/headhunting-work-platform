@@ -57,8 +57,8 @@ describe('candidate mapping', () => {
 
   test('the row has exactly the columns schema.sql declares', () => {
     const columns: Array<keyof CandidateRow> = [
-      'id', 'job_id', 'name', 'file_name', 'resume_path', 'resume_text', 'status', 'scored_jd_version',
-      'scoring_by', 'scoring_started_at', 'scores', 'summary', 'error', 'created_at',
+      'id', 'job_id', 'resume_id', 'name', 'file_name', 'resume_path', 'resume_text', 'status',
+      'scored_jd_version', 'scoring_by', 'scoring_started_at', 'scores', 'summary', 'error', 'created_at',
     ]
     expect(Object.keys(candidateToRow(full())).sort()).toEqual([...columns].sort())
   })

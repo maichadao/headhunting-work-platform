@@ -115,13 +115,13 @@ describe('the database module', () => {
 describe('the storage module', () => {
   test('sharedPath puts files under shared/<user>/ and keeps the relative part', () => {
     const { cloud } = network(() => json({}))
-    const path = createWorkBuddyStorage(cloud).resumePath('user-1', 'job-1', 'cand-1', '林晓雯 简历.pdf')
-    expect(path).toBe('shared/user-1/resumes/job-1/cand-1-林晓雯_简历.pdf')
+    const path = createWorkBuddyStorage(cloud).resumePath('user-1', 'resume-1', '林晓雯 简历.pdf')
+    expect(path).toBe('shared/user-1/resumes/resume-1-林晓雯_简历.pdf')
   })
 
   test('a user id that cannot be a path segment is refused by the SDK before any request', () => {
     const { cloud, requests } = network(() => json({}))
-    expect(() => createWorkBuddyStorage(cloud).resumePath('a/b', 'j', 'c', 'f.pdf')).toThrow()
+    expect(() => createWorkBuddyStorage(cloud).resumePath('a/b', 'c', 'f.pdf')).toThrow()
     expect(requests).toHaveLength(0)
   })
 

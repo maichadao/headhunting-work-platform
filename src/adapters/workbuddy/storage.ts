@@ -1,4 +1,4 @@
-import type { Candidate, Job } from '../../core/types'
+import type { Candidate, Job, Resume } from '../../core/types'
 import type { Storage } from '../types'
 import type { DatabaseCloud, DbResult, StorageCloud } from './cloud'
 import {
@@ -7,10 +7,13 @@ import {
   LEASE_COLUMNS,
   leaseFreeFilter,
   leaseToRow,
+  resumeToRow,
   rowToCandidate,
   rowToJob,
+  rowToResume,
   type CandidateRow,
   type JobRow,
+  type ResumeRow,
 } from './mapping'
 
 const SIGNED_URL_SECONDS = 600
@@ -40,6 +43,7 @@ function storageFailure(action: string, error: { message: string }): Error {
 export function createWorkBuddyStorage(cloud: DatabaseCloud & StorageCloud): Storage {
   const jobs = () => cloud.database.from('jobs')
   const candidates = () => cloud.database.from('candidates')
+  const resumes = () => cloud.database.from('resumes')
   const files = cloud.storage
 
   async function removeFiles(paths: string[]): Promise<void> {
@@ -64,13 +68,30 @@ export function createWorkBuddyStorage(cloud: DatabaseCloud & StorageCloud): Sto
     },
 
     async deleteJob(id) {
-      const rows = rowsOf<Pick<CandidateRow, 'resume_path'>>(
-        await candidates().select('resume_path').eq('job_id', id),
-        '读取岗位的候选人',
-      )
-      await removeFiles(rows.map((r) => r.resume_path).filter((p) => p !== ''))
+      // The resumes stay in the library; only this job's scoring rows go.
       rowsOf(await candidates().delete().eq('job_id', id), '删除岗位的候选人')
       rowsOf(await jobs().delete().eq('id', id), '删除岗位')
+    },
+
+    async listResumes() {
+      const rows = rowsOf<ResumeRow>(await resumes().select('*').order('created_at'), '读取人才库')
+      return rows.map(rowToResume)
+    },
+
+    async getResumeByKey(fileKey) {
+      const rows = rowsOf<ResumeRow>(await resumes().select('*').eq('file_key', fileKey).limit(1), '读取人才库')
+      return rows[0] ? rowToResume(rows[0]) : null
+    },
+
+    async saveResume(resume: Resume) {
+      rowsOf(await resumes().upsert(resumeToRow(resume) as unknown as Record<string, unknown>), '保存简历')
+    },
+
+    async deleteResume(id) {
+      const rows = rowsOf<Pick<ResumeRow, 'resume_path'>>(await resumes().select('resume_path').eq('id', id).limit(1), '读取简历')
+      await removeFiles(rows.map((r) => r.resume_path).filter((p) => p !== ''))
+      rowsOf(await candidates().delete().eq('resume_id', id), '删除简历的评分记录')
+      rowsOf(await resumes().delete().eq('id', id), '删除简历')
     },
 
     async listCandidates(jobId) {
@@ -88,8 +109,13 @@ export function createWorkBuddyStorage(cloud: DatabaseCloud & StorageCloud): Sto
     },
 
     async deleteCandidate(id) {
-      const rows = rowsOf<Pick<CandidateRow, 'resume_path'>>(await candidates().select('resume_path').eq('id', id).limit(1), '读取候选人')
-      await removeFiles(rows.map((r) => r.resume_path).filter((p) => p !== ''))
+      // A row with a resume keeps the library entry and its file: another job may still score it.
+      // A failed row has no library entry, so the file it managed to store goes with it.
+      const rows = rowsOf<Pick<CandidateRow, 'resume_id' | 'resume_path'>>(
+        await candidates().select('resume_id, resume_path').eq('id', id).limit(1),
+        '读取候选人',
+      )
+      await removeFiles(rows.filter((r) => r.resume_id === null && r.resume_path !== '').map((r) => r.resume_path))
       rowsOf(await candidates().delete().eq('id', id), '删除候选人')
     },
 
@@ -136,8 +162,8 @@ export function createWorkBuddyStorage(cloud: DatabaseCloud & StorageCloud): Sto
       return data.signedUrl
     },
 
-    resumePath(userId, jobId, candidateId, fileName) {
-      return files.sharedPath(userId, `resumes/${jobId}/${candidateId}-${fileName.replace(UNSAFE_FILE_NAME_CHARS, '_')}`)
+    resumePath(userId, resumeId, fileName) {
+      return files.sharedPath(userId, `resumes/${resumeId}-${fileName.replace(UNSAFE_FILE_NAME_CHARS, '_')}`)
     },
   }
 }
