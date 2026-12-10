@@ -42,6 +42,7 @@ export interface CloudUserLike {
   id: string
   email?: string
   name?: string
+  raw?: Record<string, unknown>
 }
 
 export interface CloudSessionLike {
@@ -62,7 +63,13 @@ export interface ModelInfo {
 }
 
 export interface ChatChunk {
-  choices: Array<{ delta?: { content?: string | null } }>
+  choices?: Array<{ delta?: { content?: string | null } }>
+  usage?: {
+    prompt_tokens?: number
+    completion_tokens?: number
+    total_tokens?: number
+    credit?: number
+  }
 }
 
 export interface ChatRequest {
@@ -73,6 +80,7 @@ export interface ChatRequest {
   temperature: number
   max_tokens?: number
   signal?: AbortSignal
+  stream_options?: { include_usage?: boolean }
 }
 
 export interface DatabaseCloud {
@@ -100,6 +108,7 @@ export interface AuthCloud {
     signInWithOAuth(options: { provider: 'workbuddy' }): Promise<AuthResult<{ url: string }>>
     handleWorkBuddyCallback(search?: string): Promise<AuthResult<unknown>>
     getSession(): Promise<AuthResult<CloudSessionLike | null>>
+    getUser?(): Promise<AuthResult<CloudUserLike>>
     signOut(): Promise<AuthResult<unknown>>
     onAuthStateChange(callback: (event: AuthEvent, session: CloudSessionLike | null) => void): () => void
   }

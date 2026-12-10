@@ -1,11 +1,31 @@
+import { existsSync } from 'node:fs'
+import { resolve } from 'node:path'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
-import { defineConfig } from 'vitest/config'
+import { defineConfig, type Plugin } from 'vitest/config'
 
 const port = Number(process.env.PORT) || 5173
 
+// Publishing uploads only src/; the scoring prompt normally lives in ../prompts, outside that
+// directory. When the source prompt is absent (sandbox build), fall back to the in-tree copy so
+// the build stays faithful without editing core/ or the prompt's single source of truth.
+function promptFallback(): Plugin {
+  const original = resolve(__dirname, '../prompts/scoring-prompt.md')
+  const fallback = resolve(__dirname, 'adapters/workbuddy/scoring-prompt.md')
+  return {
+    name: 'scoring-prompt-fallback',
+    enforce: 'pre',
+    resolveId(source) {
+      if (source.endsWith('prompts/scoring-prompt.md?raw') && !existsSync(original)) {
+        return fallback + '?raw'
+      }
+      return null
+    },
+  }
+}
+
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [promptFallback(), react(), tailwindcss()],
   server: {
     host: '0.0.0.0',
     port,

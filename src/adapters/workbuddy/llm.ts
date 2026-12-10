@@ -7,6 +7,8 @@ export interface WorkBuddyLlmOptions {
   model?: string
   temperature?: number
   maxTokens?: number
+  /** Measurement hook (temporary): receives the platform usage payload of each completion. */
+  record?: (usage: { prompt_tokens?: number; completion_tokens?: number; credit?: number }) => void
 }
 
 const DEFAULT_TEMPERATURE = 0.2
@@ -58,6 +60,7 @@ export function createWorkBuddyLlm(cloud: LlmCloud, opts: WorkBuddyLlmOptions = 
       if (signal?.aborted) throw abortError()
       let text = ''
       try {
+        console.info('[llm] call')
         const stream = cloud.llm.chat.completions.create({
           model: id,
           messages: [
@@ -68,9 +71,16 @@ export function createWorkBuddyLlm(cloud: LlmCloud, opts: WorkBuddyLlmOptions = 
           response_format: { type: 'json_object' },
           temperature: opts.temperature ?? DEFAULT_TEMPERATURE,
           ...(opts.maxTokens === undefined ? {} : { max_tokens: opts.maxTokens }),
+          stream_options: { include_usage: true },
           signal,
         })
-        for await (const chunk of stream) text += chunk.choices[0]?.delta?.content ?? ''
+        for await (const chunk of stream) {
+          if (chunk.usage) {
+            console.info('[llm] usage', chunk.usage)
+            opts.record?.(chunk.usage)
+          }
+          text += chunk.choices?.[0]?.delta?.content ?? ''
+        }
       } catch (error) {
         throw asRateLimit(error)
       }

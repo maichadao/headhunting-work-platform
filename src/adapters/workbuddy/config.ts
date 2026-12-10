@@ -6,6 +6,6 @@
  */
 export const publicConfig: { endpoint: string; publishableKey: string; oauthRelayBaseUrl: string } = {
   endpoint: '',
-  publishableKey: '',
-  oauthRelayBaseUrl: '',
+  publishableKey: 'wbpk_EBvu6mi0yopEtAj3lIfTOo_n6ugd1PsdbxSu7NVYw3PEWJBJ0Zb3y05',
+  oauthRelayBaseUrl: 'https://www.workbuddy.cn/v2/as/genie-baas/oauth',
 }

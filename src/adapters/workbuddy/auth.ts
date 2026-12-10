@@ -11,8 +11,20 @@ export interface Page {
 // `error` and `error_description` come back when the user refuses on the authorisation page.
 const CALLBACK_PARAMS = ['code', 'state', 'provider', 'error', 'error_description']
 
+function pickEmail(raw: Record<string, unknown> | undefined): string {
+  if (!raw) return ''
+  const direct = raw['email']
+  if (typeof direct === 'string' && direct.trim() !== '') return direct.trim()
+  const metadata = raw['user_metadata']
+  if (metadata && typeof metadata === 'object') {
+    const nested = (metadata as Record<string, unknown>)['email']
+    if (typeof nested === 'string' && nested.trim() !== '') return nested.trim()
+  }
+  return ''
+}
+
 function toAppUser(user: CloudUserLike): AppUser {
-  const email = user.email ?? ''
+  const email = (user.email ?? '').trim() || pickEmail(user.raw)
   return { id: user.id, email, name: user.name ?? email }
 }
 
@@ -49,6 +61,21 @@ export function createWorkBuddyAuth(cloud: AuthCloud & DatabaseCloud, page: Page
     page.history.replaceState(null, '', withoutCallbackParams(page))
   })()
 
+  // WorkBuddy OAuth sessions carry the profile in `user.name`/`user.raw`, but `getSession()`
+  // deliberately omits `email`. The members table is keyed by email, so resolve it once through
+  // `getUser()` (which reads /auth/v1/user/me and does populate email) and reuse it.
+  let resolvedEmail: string | null = null
+  async function completeUser(user: CloudUserLike): Promise<AppUser> {
+    const appUser = toAppUser(user)
+    if (appUser.email !== '') return appUser
+    if (!cloud.auth.getUser) return appUser
+    if (resolvedEmail === null) {
+      const { data, error } = await cloud.auth.getUser()
+      resolvedEmail = error || !data ? '' : toAppUser(data).email
+    }
+    return { ...appUser, email: resolvedEmail ?? '' }
+  }
+
   return {
     async currentUser() {
       await ready
@@ -56,7 +83,7 @@ export function createWorkBuddyAuth(cloud: AuthCloud & DatabaseCloud, page: Page
       if (callbackError) throw new Error(`登录失败：${callbackError}`)
       const { data, error } = await cloud.auth.getSession()
       if (error) throw new Error(`读取登录状态失败：${error.message}`)
-      return data ? toAppUser(data.user) : null
+      return data ? await completeUser(data.user) : null
     },
 
     async signIn() {
@@ -72,10 +99,13 @@ export function createWorkBuddyAuth(cloud: AuthCloud & DatabaseCloud, page: Page
     },
 
     async isMember(user) {
-      const email = user.email.trim()
-      if (email === '') return false
-      // Exact match on purpose: a pattern match would let "_" or "%" in an address match other people.
-      const result: DbResult = await cloud.database.from('members').select('email').eq('email', email).limit(1)
+      // WorkBuddy account login does not expose an email, so membership is keyed by the stable
+      // provider user id (JWT sub). Exact match: no pattern matching.
+      // WorkBuddy account login exposes no email. Membership is keyed by the provider user id
+      // (JWT sub), stored verbatim in members.user_id. Exact match; the id may contain ':'.
+      const id = user.id.trim()
+      if (id === '') return false
+      const result: DbResult = await cloud.database.from('members').select('user_id').eq('user_id', id).limit(1)
       if (result.error) throw new Error(`无法确认成员身份：${result.error.message}`)
       return Array.isArray(result.data) && result.data.length > 0
     },

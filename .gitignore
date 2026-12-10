@@ -18,3 +18,7 @@ src/playwright-report/
 
 # Executor scratch space
 .superpowers/
+
+# Local publish handle and WorkBuddy workspace state
+.wbapp_*.genie
+.workbuddy/

@@ -12,8 +12,74 @@ type Gate =
 const CHECKING: Gate = { kind: 'checking' }
 const SIGNED_OUT: Gate = { kind: 'signedOut' }
 
-/** Membership is decided by email, so a changed email is a different person as far as the gate cares. */
+/** Membership is decided by user id, so a changed id is a different person as far as the gate cares. */
 const userKey = (user: AppUser): string => `${user.id}\n${user.email}`
+
+/**
+ * The left panel of the login screen: three sheets going through a ranking, drawn in markup so it
+ * stays crisp at any size and needs no image. Purely decorative, so it is hidden from screen readers.
+ */
+function GateArt() {
+  return (
+    <aside className="gate-art" aria-hidden="true">
+      <span className="gate-spine">内部工具 · 成员制</span>
+      <div className="gate-stack">
+        <div className="gate-sheet gate-sheet-3" />
+        <div className="gate-sheet gate-sheet-2" />
+        <div className="gate-sheet gate-sheet-1">
+          <div className="gate-sheet-head">
+            <span className="gate-sheet-name">候选人 01</span>
+            <span className="gate-sheet-score">92.0</span>
+          </div>
+          <span className="gate-sheet-line" style={{ width: '82%' }} />
+          <span className="gate-sheet-line" style={{ width: '64%' }} />
+          <span className="gate-sheet-line" style={{ width: '71%' }} />
+          <div className="gate-sheet-dims">
+            <i className="fill" />
+            <i className="fill" />
+            <i className="fill" />
+            <i />
+            <i />
+          </div>
+          <div className="gate-sheet-bar">
+            <i />
+          </div>
+          <span className="gate-sheet-note">匹配度 · 技术深度 · 项目经验</span>
+          <span className="gate-sheet-rule" />
+          <span className="gate-sheet-line" style={{ width: '88%' }} />
+          <span className="gate-sheet-line" style={{ width: '73%' }} />
+          <span className="gate-sheet-line" style={{ width: '54%' }} />
+          <div className="gate-sheet-tags">
+            <i>PDF</i>
+            <i>已解析</i>
+            <i>已打分</i>
+          </div>
+        </div>
+      </div>
+      <div className="gate-ruler" />
+      <p className="gate-caption">六份简历 · 五个维度 · 一次排序</p>
+    </aside>
+  )
+}
+
+/** Every logged-out screen shares one frame: the ranking panel on the left, the action on the right. */
+function GateShell({ children }: { children: ReactNode }) {
+  return (
+    <div className="gate">
+      <GateArt />
+      <main className="gate-panel">
+        <div className="gate-inner">{children}</div>
+        <p className="gate-foot">仅成员可访问 · 登录后校验成员名单</p>
+      </main>
+    </div>
+  )
+}
+
+const arrow = (
+  <svg width="18" height="10" viewBox="0 0 18 10" aria-hidden="true" focusable="false">
+    <path d="M12 1l5 4-5 4M0 5h17" fill="none" stroke="currentColor" strokeWidth="1.3" />
+  </svg>
+)
 
 /**
  * Lets only verified members see the app. `children` is called, and the app mounted, in one
@@ -140,18 +206,24 @@ export function AuthGate({ children }: { children: (user: AppUser) => ReactNode 
   }
 
   const actionProblem = actionError && (
-    <p role="alert" className="err-text">
+    <p role="alert" className="gate-problem">
       {actionError}
     </p>
   )
   const loginButton = (
-    <button type="button" className="btn primary" disabled={busy} onClick={() => void signIn()}>
-      使用 WorkBuddy 登录
+    <button type="button" className="gate-cta" disabled={busy} onClick={() => void signIn()}>
+      <span>使用 WorkBuddy 登录</span>
+      {arrow}
     </button>
   )
   const logoutButton = (
-    <button type="button" className="btn" disabled={busy} onClick={() => void signOut()}>
+    <button type="button" className="gate-link" disabled={busy} onClick={() => void signOut()}>
       退出登录
+    </button>
+  )
+  const retryButton = (
+    <button type="button" className="gate-link" onClick={retry}>
+      重试
     </button>
   )
 
@@ -167,7 +239,7 @@ export function AuthGate({ children }: { children: (user: AppUser) => ReactNode 
                   退出登录
                 </button>
               </div>
-              {actionProblem}
+              {actionProblem && <p role="alert" className="err-text">{actionError}</p>}
             </div>
             {children(gate.user)}
           </div>
@@ -177,57 +249,80 @@ export function AuthGate({ children }: { children: (user: AppUser) => ReactNode 
       )
     case 'checking':
       return (
-        <main className="gate">
-          <p role="status">正在检查登录状态…</p>
-        </main>
+        <GateShell>
+          <p className="gate-eyebrow">正在校验身份</p>
+          <h1>简历智能筛选</h1>
+          <p role="status" className="gate-status">
+            正在检查登录状态…
+          </p>
+          <div className="gate-loader" aria-hidden="true" />
+        </GateShell>
       )
     case 'signedOut':
       return (
-        <main className="gate">
+        <GateShell>
+          <p className="gate-eyebrow">简历筛选 · 内部工具</p>
           <h1>简历智能筛选</h1>
-          <p>团队内部工具，请使用 WorkBuddy 账号登录。</p>
-          {loginButton}
+          <p className="gate-lede">团队内部工具，请使用 WorkBuddy 账号登录。</p>
+          <div className="gate-actions">{loginButton}</div>
           {actionProblem}
-        </main>
+          <dl className="gate-meta">
+            <div>
+              <dt>准入</dt>
+              <dd>成员白名单</dd>
+            </div>
+            <div>
+              <dt>数据</dt>
+              <dd>云端按账号隔离</dd>
+            </div>
+            <div>
+              <dt>模型</dt>
+              <dd>平台大模型</dd>
+            </div>
+          </dl>
+        </GateShell>
       )
     case 'denied':
       return (
-        <main className="gate">
+        <GateShell>
+          <p className="gate-eyebrow">身份未通过</p>
           <h1>无权限</h1>
-          <p>
+          <p className="gate-lede">
             {gate.user.email
               ? `账号 ${gate.user.email} 不在成员名单中，请联系管理员`
               : '当前账号没有邮箱，无法确认是否在成员名单中，请联系管理员'}
           </p>
-          {logoutButton}
+          <div className="gate-actions">{logoutButton}</div>
           {actionProblem}
-        </main>
+        </GateShell>
       )
     case 'failed':
       return gate.stage === 'member' ? (
-        <main className="gate">
+        <GateShell>
+          <p className="gate-eyebrow">身份未通过</p>
           <h1>无法确认成员身份</h1>
-          <p role="alert">{gate.message}</p>
+          <p role="alert" className="gate-problem">
+            {gate.message}
+          </p>
           <div className="gate-actions">
-            <button type="button" className="btn primary" onClick={retry}>
-              重试
-            </button>
+            {retryButton}
             {logoutButton}
           </div>
           {actionProblem}
-        </main>
+        </GateShell>
       ) : (
-        <main className="gate">
+        <GateShell>
+          <p className="gate-eyebrow">身份未通过</p>
           <h1>无法确认登录状态</h1>
-          <p role="alert">{gate.message}</p>
+          <p role="alert" className="gate-problem">
+            {gate.message}
+          </p>
           <div className="gate-actions">
-            <button type="button" className="btn" onClick={retry}>
-              重试
-            </button>
+            {retryButton}
             {requiresLogin && loginButton}
           </div>
           {actionProblem}
-        </main>
+        </GateShell>
       )
   }
 }
