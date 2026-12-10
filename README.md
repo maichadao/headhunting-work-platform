@@ -12,7 +12,7 @@ npm run dev
 
 默认用本地后端（浏览器 IndexedDB + 模拟大模型），不需要任何账号。模拟大模型按关键词给确定性的假分数，只用来走通流程，不代表真实打分质量。
 
-试用：新建岗位，粘贴 `demo/jd-financial-analyst.md`，保存 JD，再把 `demo/resumes/` 里的简历（每人传一种格式）拖进上传区。
+试用：新建岗位，粘贴 `demo/jd-financial-analyst.md`，保存 JD，再把 `demo/resumes/` 里的虚构简历（每人传一种格式）拖进上传区。本地后端的数据只在你自己的浏览器里；真人简历只在 WorkBuddy 联调、并通过权限验证之后才上传。
 
 ## 命令
 
