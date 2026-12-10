@@ -76,7 +76,7 @@ function GateArt() {
         </div>
       </div>
       <div className="gate-ruler" />
-      <p className="gate-caption">六份简历 · 五个维度 · 一次排序</p>
+      <p className="gate-caption">共享人才库 · 五个维度 · 一次排序</p>
     </aside>
   )
 }
