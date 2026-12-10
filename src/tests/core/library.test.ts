@@ -36,6 +36,22 @@ describe('the shared resume library', () => {
     expect(again.skipped).toEqual([{ fileName: 'sample.pdf', reason: 'duplicate' }])
   })
 
+  test('the same file under a new name is still one person', async () => {
+    const backend = makeBackend()
+    const job = makeJob()
+    const original = fixtureFile('sample.pdf')
+    const renamed = new File([await original.arrayBuffer()], '林晓雯-简历.pdf', { type: 'application/pdf' })
+
+    const first = await ingestFiles([original], job, backend, 'alice', () => NOW)
+    const again = await ingestFiles([renamed], job, backend, 'alice', () => NOW)
+
+    expect(first.created).toHaveLength(1)
+    // Same bytes, so the library already has this person: a rename is not a second upload.
+    expect(again.created).toEqual([])
+    expect(again.skipped).toEqual([{ fileName: '林晓雯-简历.pdf', reason: 'duplicate' }])
+    expect(await backend.storage.listResumes()).toHaveLength(1)
+  })
+
   test('a resume this job already scores is not missing, and a failed row is', async () => {
     const backend = makeBackend()
     const job = makeJob()

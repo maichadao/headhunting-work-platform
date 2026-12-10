@@ -35,6 +35,17 @@ export class IngestError extends Error {
 // Case and Unicode normalisation: macOS hands out decomposed names, other systems composed ones.
 const nameKey = (fileName: string): string => fileName.normalize('NFC').toLowerCase()
 
+/**
+ * The library's identity for a file: a hash of its bytes, not its name. Two people both sending
+ * "简历.pdf" are two people; the same file forwarded under a new name is still one.
+ */
+async function fileKeyOf(file: File): Promise<string> {
+  if (typeof crypto === 'undefined' || crypto.subtle === undefined) return `name:${nameKey(file.name)}`
+  const bytes = await file.arrayBuffer()
+  const digest = await crypto.subtle.digest('SHA-256', bytes)
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('')
+}
+
 function errorText(error: unknown): string {
   return error instanceof Error && error.message.trim() ? error.message.trim() : '未知错误'
 }
@@ -61,20 +72,39 @@ export async function ingestFiles(
   const skipped: SkippedFile[] = []
   if (files.length === 0) return { created, skipped }
 
-  const inLibrary = new Map((await storage.listResumes()).map((r) => [r.fileKey, r]))
-  const taken = new Set(
-    (await storage.listCandidates(job.id)).filter((c) => c.status !== 'failed').map((c) => nameKey(c.fileName)),
+  const library = await storage.listResumes()
+  const inLibrary = new Map(library.map((r) => [r.fileKey, r]))
+  // A file this job already scores is a duplicate, whatever it is called now. A failed row
+  // counts as nothing, so the same file may be tried again.
+  const scored = new Set(
+    (await storage.listCandidates(job.id))
+      .filter((c) => c.status !== 'failed')
+      .map((c) => c.resumeId ?? c.id),
   )
 
   for (const [at, file] of files.entries()) {
-    const key = nameKey(file.name)
-    if (taken.has(key)) {
+    // A file over the limit is rejected without being read at all, so it gets no hash.
+    const key = file.size > MAX_FILE_BYTES ? `name:${nameKey(file.name)}` : await fileKeyOf(file)
+    const existing = inLibrary.get(key)
+    if (existing !== undefined && scored.has(existing.id)) {
       skipped.push({ fileName: file.name, reason: 'duplicate' })
       continue
     }
     try {
-      const candidate = await ingestOne(file, job, backend, userId, now(), inLibrary.get(key))
-      if (candidate.status !== 'failed') taken.add(key)
+      const candidate = await ingestOne(file, job, backend, userId, key, now(), existing)
+      if (candidate.status !== 'failed' && candidate.resumeId !== undefined) {
+        scored.add(candidate.resumeId)
+        inLibrary.set(key, {
+          id: candidate.resumeId,
+          name: candidate.name,
+          fileName: candidate.fileName,
+          fileKey: key,
+          resumePath: candidate.resumePath,
+          resumeText: candidate.resumeText,
+          createdAt: candidate.createdAt,
+          createdBy: userId,
+        })
+      }
       created.push(candidate)
     } catch (error) {
       throw new IngestError(error, created, skipped, files.slice(at).map((f) => f.name))
@@ -93,6 +123,7 @@ async function ingestOne(
   job: Job,
   backend: Backend,
   userId: string,
+  fileKey: string,
   createdAt: number,
   existing?: Resume,
 ): Promise<Candidate> {
@@ -151,7 +182,7 @@ async function ingestOne(
     id: resumeId,
     name: existing?.name ?? nameFromFileName(file.name),
     fileName: file.name,
-    fileKey: nameKey(file.name),
+    fileKey,
     resumePath,
     resumeText,
     createdAt: existing?.createdAt ?? createdAt,
