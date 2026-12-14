@@ -84,8 +84,6 @@ src/
 | `npm run build` | 生产构建，读取 `src/.env.production`（默认 WorkBuddy 后端） |
 | `VITE_BACKEND=local npm run build` | 不含 SDK 的本地构建 |
 
-> 已知问题：`npm test` 有 4 条历史断言与当前实现不符（成员校验仍是邮箱时代的写法），尚未更新，其余 676 条通过。
-
 ## 数据与隐私
 
 - `demo/` 里全部是**虚构简历**，人名、电话、邮箱均为示例，用于测试与演示；这些会随仓库公开。

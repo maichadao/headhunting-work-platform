@@ -179,32 +179,32 @@ describe('isMember', () => {
     return { ...f, auth: createWorkBuddyAuth(f.cloud, fakePage()) }
   }
 
-  test('a row for the email → true, and the lookup is an exact equality on email', async () => {
+  test('a row for the user id → true, and the lookup is an exact equality on it', async () => {
     const { auth: a, memberQueries } = auth()
-    expect(await a.isMember({ id: 'u1', email: 'a@x.com', name: 'A' })).toBe(true)
-    expect(memberQueries).toEqual([['email', 'a@x.com']])
+    expect(await a.isMember({ id: 'wb:u1', email: '', name: 'A' })).toBe(true)
+    expect(memberQueries).toEqual([['user_id', 'wb:u1']])
   })
 
   test('no row → false', async () => {
-    expect(await auth({ members: { data: [], error: null } }).auth.isMember({ id: 'u', email: 'x@y.com', name: '' })).toBe(false)
+    expect(await auth({ members: { data: [], error: null } }).auth.isMember({ id: 'wb:u', email: '', name: '' })).toBe(false)
   })
 
-  test('an empty or blank email is false without asking the database', async () => {
+  test('an empty or blank user id is false without asking the database', async () => {
     const { auth: a, memberQueries } = auth()
-    expect(await a.isMember({ id: 'u', email: '', name: '' })).toBe(false)
-    expect(await a.isMember({ id: 'u', email: '   ', name: '' })).toBe(false)
+    expect(await a.isMember({ id: '', email: 'a@x.com', name: '' })).toBe(false)
+    expect(await a.isMember({ id: '   ', email: 'a@x.com', name: '' })).toBe(false)
     expect(memberQueries).toEqual([])
   })
 
   test('a database error is thrown, so the gate cannot read it as "not a member" or let the user in', async () => {
     const { auth: a } = auth({ members: { data: null, error: { message: 'timeout' } } })
-    await expect(a.isMember({ id: 'u', email: 'a@x.com', name: '' })).rejects.toThrow(/无法确认成员身份.*timeout/)
+    await expect(a.isMember({ id: 'wb:u', email: '', name: '' })).rejects.toThrow(/无法确认成员身份.*timeout/)
   })
 
-  test('an email with LIKE wildcards is passed as a plain value', async () => {
+  test('a user id carrying LIKE wildcards is passed as a plain value', async () => {
     const { auth: a, memberQueries } = auth({ members: { data: [], error: null } })
-    expect(await a.isMember({ id: 'u', email: '%@x.com', name: '' })).toBe(false)
-    expect(memberQueries).toEqual([['email', '%@x.com']])
+    expect(await a.isMember({ id: 'wb:%', email: '', name: '' })).toBe(false)
+    expect(memberQueries).toEqual([['user_id', 'wb:%']])
   })
 })
 

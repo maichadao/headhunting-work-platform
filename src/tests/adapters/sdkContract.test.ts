@@ -102,12 +102,12 @@ describe('the database module', () => {
     expect(body).toMatchObject({ id: 'c1', scoring_by: null, scoring_started_at: null, error: null })
   })
 
-  test('the members check is an equality filter on email', async () => {
-    const { cloud, requests } = network(() => json([{ email: 'a@x.com' }]))
+  test('the members check is an equality filter on the provider user id', async () => {
+    const { cloud, requests } = network(() => json([{ user_id: 'wb:u' }]))
     const auth = createWorkBuddyAuth(cloud, { location: { search: '', pathname: '/', hash: '', assign() {} }, history: { replaceState() {} } })
-    expect(await auth.isMember({ id: 'u', email: 'a@x.com', name: '' })).toBe(true)
+    expect(await auth.isMember({ id: 'wb:u', email: '', name: '' })).toBe(true)
     expect(requests[0].url.pathname).toBe('/.cloud/database/rest/members')
-    expect(requests[0].url.searchParams.get('email')).toBe('eq.a@x.com')
+    expect(requests[0].url.searchParams.get('user_id')).toBe('eq.wb:u')
     expect(requests[0].url.searchParams.get('limit')).toBe('1')
   })
 })
