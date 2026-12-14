@@ -69,7 +69,7 @@ src/
 
 - [ ] **Step 1: 初始化 Git，写 `.gitignore`**
 
-在仓库根目录执行 `git init -b main`。`.gitignore` 包含：`cvs/`、`0-AI实践-from人瑞/`、`1-培训资料-from噗噗/`、`node_modules/`、`dist/`、`data/`、`.DS_Store`、`*.local`、`src/test-results/`、`src/playwright-report/`。`src/.env.production` 只含 `VITE_BACKEND`，不含密钥（`publishableKey` 是公开配置），需要提交，所以不忽略 `.env*`。
+在仓库根目录执行 `git init -b main`。`.gitignore` 包含：`cvs/`、编号素材目录（`0-*/`、`1-*/`）、`node_modules/`、`dist/`、`data/`、`.DS_Store`、`*.local`、`src/test-results/`、`src/playwright-report/`。`src/.env.production` 只含 `VITE_BACKEND`，不含密钥（`publishableKey` 是公开配置），需要提交，所以不忽略 `.env*`。
 
 - [ ] **Step 2: 写 `AGENTS.md`、`CLAUDE.md`、`README.md`**
 
