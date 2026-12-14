@@ -16,7 +16,8 @@ headhunting-work-platform/
 │   ├── design/            # 设计文档
 │   ├── plans/             # 实施计划
 │   ├── custom-backend.md  # 接到自己的云后端（人看的接入清单）
-│   └── screenshot.png     # README 头图
+│   ├── screenshot.png     # README 主图（排行榜与逐维度评分）
+│   └── screenshot-login.png # README 登录页
 ├── demo/                  # 虚构 JD 与简历（自动化测试和演示用）
 ├── scripts/               # 辅助脚本（如生成演示简历）
 ├── prompts/

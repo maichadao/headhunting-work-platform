@@ -2,7 +2,9 @@
 
 > 给一个小团队（比如 3–5 人的猎头组）用的简历筛选工具：一份人才库，多个岗位并行评分，按权重实时排行。
 
-![排行榜界面](docs/screenshot.png)
+![登录页](docs/screenshot-login.png)
+
+![排行榜与逐维度评分](docs/screenshot.png)
 
 ## 它解决什么问题
 
