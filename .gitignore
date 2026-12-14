@@ -23,3 +23,14 @@ src/playwright-report/
 .wbapp_*.genie
 .workbuddy/
 .obsidian/
+
+# Prototype drafts and exports (local working material, not part of the app)
+docs/prototype/redesign/a/
+docs/prototype/redesign/b/
+docs/prototype/redesign/c/
+docs/prototype/redesign/*.pdf
+
+# Caches and logs
+src/.vite/
+*.tsbuildinfo
+*.log
