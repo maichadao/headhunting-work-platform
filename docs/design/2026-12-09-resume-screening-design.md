@@ -1,5 +1,8 @@
 # 简历智能筛选平台 · 设计文档
 
+> 本文写于 2026-12-09，记录当时的方案与计划，正文未改动。
+> 文中的 `docs/prototype/`、`prompts/workbuddy-build.md`、`prompts/handoff-*.md` 属工作过程材料，未随仓库公开；现行的接入与联调清单见 [custom-backend.md](../custom-backend.md)。
+
 - 日期：2026-12-09
 - 状态：已实现，待 WorkBuddy 联调（设计确认于 2026-12-09）
 - 定位：内部演示 Demo，后续通过 WorkBuddy 发布为网站应用

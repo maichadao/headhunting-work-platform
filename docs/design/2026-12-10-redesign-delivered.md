@@ -1,6 +1,6 @@
 # 内页重设计交付说明（2026-12-10）
 
-在现有 React 应用上落地的版本，不是原型。对应交接文档 `prompts/handoff-redesign.md`。
+在现有 React 应用上落地的版本，不是原型。对应的交接文档是内部施工单，未随仓库公开。
 
 ## 一、改了哪些文件
 
@@ -60,7 +60,7 @@
 | `npm run e2e` | **4 passed**。`flow.spec.ts` 补一步 `openSettings(page)`（刷新后岗位设置默认收起，读 JD 前要先展开）；`helpers.ts` 新增该辅助函数，`saveJd` 内部也先调它 |
 | Playwright 脚本（临时，未入库） | 1440×900 与 390×844 截图，另加：长岗位名（21 字）、超长候选人姓名、三行推荐理由、空态。`html.scrollWidth === clientWidth`，无横向溢出；移动端岗位条内部滚动（435 > 172）属预期 |
 
-截图在 `docs/prototype/redesign/`：`desktop-1440.png`、`desktop-1440-settings.png`、`desktop-1440-account.png`、`desktop-1440-empty.png`、`desktop-1440-longtext.png`、`mobile-390.png`、`mobile-390-longtext.png`。
+头图 `docs/screenshot.png` 是 1440 宽的排行榜视图。设置展开、账户抽屉、空态、长文本、390 宽的截图留在本地 `docs/prototype/redesign/`，未入库。
 
 ## 五、已知未做
 

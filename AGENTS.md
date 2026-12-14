@@ -15,12 +15,12 @@ headhunting-work-platform/
 ├── docs/
 │   ├── design/            # 设计文档
 │   ├── plans/             # 实施计划
-│   └── prototype/         # 单文件可点击 HTML 原型（假数据）
+│   ├── custom-backend.md  # 接到自己的云后端（人看的接入清单）
+│   └── screenshot.png     # README 头图
 ├── demo/                  # 虚构 JD 与简历（自动化测试和演示用）
 ├── scripts/               # 辅助脚本（如生成演示简历）
 ├── prompts/
-│   ├── scoring-prompt.md  # 运行时打分提示词（唯一来源）
-│   └── workbuddy-build.md # 交给 WorkBuddy 的接入与发布提示词
+│   └── scoring-prompt.md  # 运行时打分提示词（唯一来源）
 ├── src/                   # 应用代码（Vite 项目根，npm 命令都在这里执行）
 │   ├── core/              # 纯逻辑：权重、排序、脱敏、提示词、校验、打分、队列
 │   ├── adapters/          # types.ts 接口；local/ 本地实现；workbuddy/ SDK 实现
@@ -58,13 +58,13 @@ headhunting-work-platform/
 
 `npm run build` 读取 `src/.env.production`，默认就是 `workbuddy`；`npm run dev` 不读它，默认 `local`。所以预览如果用开发服务器启动，要显式设 `VITE_BACKEND=workbuddy`，否则会静默回到免登录的模拟后端。本地用的生产构建：`VITE_BACKEND=local npm run build`（产物里不含 SDK）。
 
-云服务的三项公开配置填在 `src/adapters/workbuddy/config.ts`（`endpoint` 留空，跟随页面域名）。表结构和权限要求见 `src/adapters/workbuddy/schema.sql`。接入与联调步骤见 `prompts/workbuddy-build.md`。
+云服务的公开配置填在 `src/.env.local`（模板 `src/.env.example`，该文件不进 Git），`config.ts` 只读环境变量。`VITE_WB_ENDPOINT` 留空，跟随页面域名。表结构和权限要求见 `src/adapters/workbuddy/schema.sql`。接入与联调步骤见 `docs/custom-backend.md`。
 
 ## 数据安全
 
 - 这个应用处理的是真人简历（含手机号、邮箱），正式使用时也是真人简历，只是数量不同。真人简历不脱敏。
 - `cvs/` 是真人简历，**永远不进 Git**：不提交，不进 `docs/`、`demo/`、测试夹具，不写进代码、注释和任何会被提交的文件，不留在临时日志里。向用户汇报时可以照实写候选人姓名、分数、理由和引用，这是应用的正常输出，用户要靠它判断打分质量；不允许的是让内容离开这个系统（进 Git、复制到别处、发到平台大模型之外的服务）。
 - 自动化测试（`npm test`、`npm run e2e`）只用 `demo/` 里的虚构简历，因为它们是公开提交的内容。
-- 真人简历只能用在联调里，而且**必须先通过权限验证**：用匿名、非成员、成员三种身份直接读写数据库和文件存储，确认非成员读不到任何数据（见 `prompts/workbuddy-build.md` 第 2 节）。验证没通过之前，只能用 `demo/` 里的虚构简历。
+- 真人简历只能用在联调里，而且**必须先通过权限验证**：用匿名、非成员、成员三种身份直接读写数据库和文件存储，确认非成员读不到任何数据（步骤见 `docs/custom-backend.md` 的「权限必须自测」一节）。验证没通过之前，只能用 `demo/` 里的虚构简历。
 - 预览与正式环境共用云数据。联调传的真人简历会一直留在云上，所以联调结束必须清理测试数据（岗位、候选人、`shared/` 下的简历文件），清理前先列清单，等用户确认。
 - 大模型必须关闭匿名访问，否则未登录访客的调用会扣账号积分。简历全文会发给平台大模型，这是打分本身的要求。

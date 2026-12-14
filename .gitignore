@@ -24,11 +24,8 @@ src/playwright-report/
 .workbuddy/
 .obsidian/
 
-# Prototype drafts and exports (local working material, not part of the app)
-docs/prototype/redesign/a/
-docs/prototype/redesign/b/
-docs/prototype/redesign/c/
-docs/prototype/redesign/*.pdf
+# Prototypes and their exports: working material, not part of the app
+docs/prototype/
 
 # Caches and logs
 src/.vite/

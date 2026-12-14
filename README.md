@@ -2,7 +2,7 @@
 
 > 给一个小团队（比如 3–5 人的猎头组）用的简历筛选工具：一份人才库，多个岗位并行评分，按权重实时排行。
 
-![排行榜界面](docs/prototype/redesign/desktop-1440.png)
+![排行榜界面](docs/screenshot.png)
 
 ## 它解决什么问题
 
@@ -44,7 +44,7 @@ npm run dev
 
 ## 接到自己的云后端
 
-生产环境用 WorkBuddy 云服务（数据库 + 文件存储 + OAuth 登录 + 平台大模型）。`src/adapters/workbuddy/schema.sql` 是完整的表结构与权限说明，`prompts/workbuddy-build.md` 是接入与联调清单。
+生产环境用 WorkBuddy 云服务（数据库 + 文件存储 + OAuth 登录 + 平台大模型）。`src/adapters/workbuddy/schema.sql` 是完整的表结构与权限说明，[docs/custom-backend.md](docs/custom-backend.md) 是接入与联调清单。
 
 要点：
 
