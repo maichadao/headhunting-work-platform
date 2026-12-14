@@ -3,8 +3,6 @@
 > 本文写于 2026-12-09，记录当时的方案与计划，正文未改动。
 > 文中的 `docs/prototype/`、`prompts/workbuddy-build.md`、`prompts/handoff-*.md` 属工作过程材料，未随仓库公开；现行的接入与联调清单见 [custom-backend.md](../custom-backend.md)。
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** 一个按岗位 JD 给简历分维度打分、按权重实时排行的 React 应用，本地可用模拟大模型完整演示，并预置 WorkBuddy Cloud SDK 适配层供 WorkBuddy 接入发布。
 
 **Architecture:** `src/` 是 npm/Vite 项目根。`core/` 放纯逻辑（权重、排序、脱敏、提示词、校验、打分编排、队列），只依赖 `adapters/types.ts` 里的接口。`adapters/local/`（IndexedDB + 模拟 LLM + 免登录）和 `adapters/workbuddy/`（SDK）各实现一套，用 `VITE_BACKEND` 切换。大模型只打维度分，综合分由前端计算。

@@ -1,7 +1,8 @@
-# Real resumes and unrelated reference material: never commit
+# Real resumes and internal reference material: never commit
 cvs/
-0-AI实践-from人瑞/
-1-培训资料-from噗噗/
+# Numbered material folders (internal reference, not part of the app)
+0-*/
+1-*/
 
 # Dependencies and build output
 node_modules/

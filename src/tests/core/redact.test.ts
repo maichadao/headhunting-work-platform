@@ -67,7 +67,7 @@ describe('redactProtected', () => {
   })
 
   test('removes a protected field glued to the previous value with no separator', () => {
-    expect(redactProtected('电话：13185970007性别：男').trim()).toBe('电话：13185970007')
+    expect(redactProtected('电话：13100000000性别：男').trim()).toBe('电话：13100000000')
     expect(redactProtected('邮箱：a@b.com年龄：22 电话：131').trim()).toBe('邮箱：a@b.com 电话：131')
     expect(redactProtected('现居北京籍贯：宁波').trim()).toBe('现居北京')
   })
