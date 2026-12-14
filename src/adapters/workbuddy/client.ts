@@ -1,6 +1,6 @@
 import { createWorkBuddyCloud } from '@tencent-ai/workbuddy-cloud-sdk'
 import type { Cloud } from './cloud'
-import { publicConfig } from './config'
+import { MISSING_KEY_HINT, publicConfig } from './config'
 
 export interface CloudOptions {
   endpoint?: string
@@ -28,12 +28,12 @@ export function createCloud(options: CloudOptions): Cloud {
 
 let shared: Cloud | undefined
 
-/** The page's client, created on first use from config.ts. Throws a readable error while that file is still empty. */
+/** The page's client, built on first use from config.ts. Throws a readable error while that config is still empty. */
 export function getCloud(): Cloud {
   if (shared) return shared
   const missing = (['publishableKey', 'oauthRelayBaseUrl'] as const).filter((key) => publicConfig[key].trim() === '')
   if (missing.length > 0) {
-    throw new Error(`WorkBuddy 云服务未配置：请填写 src/adapters/workbuddy/config.ts（缺少：${missing.join('、')}）`)
+    throw new Error(`WorkBuddy 云服务未配置（缺少：${missing.join('、')}）。${MISSING_KEY_HINT}`)
   }
   shared = createCloud({
     endpoint: publicConfig.endpoint.trim() || undefined,

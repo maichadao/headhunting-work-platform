@@ -52,7 +52,7 @@
 
 1. **开通云服务**：数据库、文件存储、登录（WorkBuddy 统一登录），并 `enable_llm`。**关闭 LLM 匿名访问**，否则任何访客的调用都会扣账号所有者的积分。
 2. **建表和权限**：执行 `src/adapters/workbuddy/schema.sql`，按文件末尾注释里的五条配置权限。要点：`members` 对应用只读（应用只会按当前登录人的邮箱查自己那一行），任何人都不能从应用写它。
-3. **填配置**：把 `publishableKey` 和 `oauthRelayBaseUrl` 填进 `src/adapters/workbuddy/config.ts`。`endpoint` **保持空字符串**：SDK 文档建议省略它，让它跟随页面所在的域名，写死的地址在换域名发布后会失效。只有 WorkBuddy 明确要求时才填，并说明原因。
+3. **填配置**：把 `VITE_WB_PUBLISHABLE_KEY=<wbpk_...>` 写进 `src/.env.local`（Git 已忽略 `.env.local`，模板见 `src/.env.example`），**不要写进 `src/adapters/workbuddy/config.ts`**——那个文件会被提交。`VITE_WB_ENDPOINT` **保持空**：SDK 文档建议省略它，让它跟随页面所在的域名，写死的地址在换域名发布后会失效。`VITE_WB_OAUTH_RELAY` 有默认值，除非登录中转站搬家否则不用填。
 4. **写入成员**：向用户询问要允许登录的邮箱，逐个写进 `members` 表。**不要自己编邮箱。** 应用先去掉登录邮箱首尾的空格，再和 `members.email` 精确匹配（区分大小写），所以 `members` 里的邮箱不能带空格、大小写要和登录账号返回的一致。拿不准时，先用该账号登录一次，“无权限”页面会显示它的邮箱，照着写。
 5. **确认用的是云后端**：正式构建读取 `src/.env.production`，里面已经是 `VITE_BACKEND=workbuddy`。预览如果用开发服务器启动，不会读这个文件，会静默落到 `local` 后端：不弹登录页，直接进应用，用的是模拟大模型。检查办法：打开预览，必须先看到登录页。看不到就在启动命令里加环境变量 `VITE_BACKEND=workbuddy`（或建 `src/.env.development.local`，该文件被 Git 忽略）。`vite.config.ts` 里的 `host: '0.0.0.0'`、`PORT`、`allowedHosts` 已按发布要求设好，按需调整。
 6. **联调**：见第 4 节。

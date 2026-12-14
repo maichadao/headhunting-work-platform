@@ -9,14 +9,15 @@ afterEach(() => {
 
 async function withConfig(config: { endpoint: string; publishableKey: string; oauthRelayBaseUrl: string }) {
   vi.resetModules()
-  vi.doMock('../../adapters/workbuddy/config', () => ({ publicConfig: config }))
+  vi.doMock('../../adapters/workbuddy/config', () => ({ publicConfig: config, MISSING_KEY_HINT: '（缺少 publishableKey 的提示）' }))
   return import('../../adapters/workbuddy/client')
 }
 
 describe('getCloud', () => {
-  test('with config.ts still empty it says which file to fill in and what is missing', async () => {
+  test('with the key still empty it says what is missing and how to fill it in', async () => {
     const { getCloud } = await withConfig({ endpoint: '', publishableKey: '', oauthRelayBaseUrl: '' })
-    expect(() => getCloud()).toThrow('WorkBuddy 云服务未配置：请填写 src/adapters/workbuddy/config.ts')
+    expect(() => getCloud()).toThrow('WorkBuddy 云服务未配置')
+    expect(() => getCloud()).toThrow(/缺少 publishableKey 的提示/)
     expect(() => getCloud()).toThrow(/publishableKey/)
     expect(() => getCloud()).toThrow(/oauthRelayBaseUrl/)
   })
@@ -45,7 +46,15 @@ describe('getCloud', () => {
 
 describe('getBackend("workbuddy")', () => {
   test('is wired: with empty config it fails with the config message, not "unknown backend"', async () => {
-    await expect(getBackend('workbuddy')).rejects.toThrow('WorkBuddy 云服务未配置')
+    // Mocks the empty config instead of relying on this machine having none: .env.local carries
+    // the real key, so the un-mocked module would be configured and the test would pass by luck.
+    vi.resetModules()
+    vi.doMock('../../adapters/workbuddy/config', () => ({
+      publicConfig: { endpoint: '', publishableKey: '', oauthRelayBaseUrl: '' },
+      MISSING_KEY_HINT: '（缺少 publishableKey 的提示）',
+    }))
+    const { getBackend: fresh } = await import('../../adapters')
+    await expect(fresh('workbuddy')).rejects.toThrow('WorkBuddy 云服务未配置')
   })
 
   test('once configured it gives a backend that requires login', async () => {

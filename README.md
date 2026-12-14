@@ -50,11 +50,11 @@ npm run dev
 
 1. 开启云服务，**关闭大模型的匿名访问**（否则未登录访客的调用会扣你的额度）
 2. 按 `schema.sql` 建表，并配置行级权限：登录用户必须在 `members` 白名单里；`anon` 一律 revoke
-3. 把 `publishableKey` 与 `oauthRelayBaseUrl` 填进 `src/adapters/workbuddy/config.ts`
+3. 把 `VITE_WB_PUBLISHABLE_KEY` 写进 `src/.env.local`（已被 Git 忽略，模板见 `src/.env.example`）；`oauthRelayBaseUrl` 有可用默认值
 4. 往 `members` 写一行管理员（`user_id` 形如 `wb:<uuid>`，`is_admin = true`）
 5. `VITE_BACKEND=workbuddy npm run dev` 或 `npm run build`
 
-`publishableKey` 不是密钥，它是应用标识（服务端校验页面 Origin），但**fork 之后必须换成自己的**，否则连的是别人的应用。
+`publishableKey` 不是密钥，它是应用标识（服务端校验页面 Origin），但**fork 之后必须换成自己的**，否则连的是别人的应用。所以它不进 Git：仓库里 `config.ts` 只有占位说明，真值放 `src/.env.local`。
 
 ## 架构
 
