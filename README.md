@@ -4,7 +4,7 @@
 
 ![登录页](docs/screenshot-login.png)
 
-![排行榜与逐维度评分](docs/screenshot.png)
+![岗位设置、维度权重与排行榜](docs/screenshot.png)
 
 ## 它解决什么问题
 
